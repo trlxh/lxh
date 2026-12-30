@@ -1,0 +1,2148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>芸芸水果店 - 实时 PBR 3D 场景与 UE5/Blender 模型导出</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://esm.sh/three@0.160.0",
+        "three/addons/": "https://esm.sh/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background-color: #0f172a;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    #canvas-container { width: 100%; height: 100%; position: relative; }
+    canvas { display: block; width: 100%; height: 100%; outline: none; }
+    input[type="range"] { accent-color: #68B828; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- 错误捕获提示面板（仅异常时显示） -->
+  <div id="error-panel" class="hidden fixed inset-0 z-50 bg-slate-950/95 text-rose-400 p-6 flex flex-col items-center justify-center text-center">
+    <div class="max-w-lg bg-slate-900 border border-rose-500/40 rounded-2xl p-6 shadow-2xl">
+      <h2 class="text-lg font-bold text-white mb-2">⚠️ 3D 场景初始化遇到问题</h2>
+      <p id="error-msg" class="text-xs text-rose-300 font-mono break-all leading-relaxed"></p>
+      <button onclick="location.reload()" class="mt-4 px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-bold cursor-pointer">重新加载页面</button>
+    </div>
+  </div>
+
+  <!-- 左上角：场景信息卡片 -->
+  <div class="fixed top-3 left-3 z-20 max-w-[270px] sm:max-w-xs bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-3.5 text-white shadow-2xl">
+    <div class="flex items-center gap-2">
+      <span class="inline-block w-2.5 h-2.5 rounded-full bg-[#68B828] shadow-[0_0_10px_#68B828]"></span>
+      <h1 class="text-sm font-bold tracking-wide">芸芸水果店 · 实景 PBR 3D</h1>
+    </div>
+    <p class="text-[11px] text-slate-300 mt-1.5 leading-relaxed">
+      外挂不穿模L型双招牌 · 侧门外置双饮料机 · 镜像L形收银水池与后墙烟草柜 · 右侧多层水果冷柜 · 无门帘直通冷库
+    </p>
+    <div class="mt-2 pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400">
+      <span>左键旋转 · 右键平移 · 滚轮缩放</span>
+      <span id="status-badge" class="text-lime-400 font-semibold">加载中...</span>
+    </div>
+  </div>
+
+  <!-- 右上角：视角预设 + 昼夜切换 + 材质凹凸滑块 -->
+  <div class="fixed top-3 right-3 z-20 w-[250px] sm:w-[276px] flex flex-col gap-2">
+    <div class="bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-2.5 text-white shadow-2xl">
+      <div class="text-[11px] font-semibold text-slate-400 px-1 mb-1.5">📷 场景机位切换</div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <button data-cam="corner" class="cam-btn active px-2 py-1.5 text-xs font-semibold rounded-xl bg-lime-500 text-slate-950 transition cursor-pointer">
+          街角全景
+        </button>
+        <button data-cam="front" class="cam-btn px-2 py-1.5 text-xs font-medium rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 transition cursor-pointer">
+          正门通道
+        </button>
+        <button data-cam="cashier" class="cam-btn px-2 py-1.5 text-xs font-medium rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 transition cursor-pointer">
+          收银台与烟草柜
+        </button>
+        <button data-cam="fruitChiller" class="cam-btn px-2 py-1.5 text-xs font-medium rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 transition cursor-pointer">
+          右侧水果冷柜
+        </button>
+        <button data-cam="sideDoor" class="cam-btn px-2 py-1.5 text-xs font-medium rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 transition cursor-pointer">
+          侧门与外置饮料机
+        </button>
+        <button data-cam="coldRoom" class="cam-btn px-2 py-1.5 text-xs font-medium rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 transition cursor-pointer">
+          冷库入口
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-2.5 text-white shadow-2xl">
+      <div class="text-[11px] font-semibold text-slate-400 px-1 mb-1.5">🌗 光照模式与材质质感</div>
+      <div class="grid grid-cols-2 gap-1.5 mb-2.5">
+        <button data-mode="day" class="mode-btn active px-2 py-1.5 text-xs font-semibold rounded-xl bg-sky-400 text-slate-950 transition cursor-pointer">
+          白天自然光
+        </button>
+        <button data-mode="night" class="mode-btn px-2 py-1.5 text-xs font-medium rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 transition cursor-pointer">
+          夜间灯箱
+        </button>
+      </div>
+      <div class="pt-2 border-t border-white/10 text-[11px]">
+        <div class="flex justify-between mb-1">
+          <span class="text-slate-300">🧱 瓷砖/路面凹凸强度</span>
+          <span id="bump-val" class="text-lime-400 font-mono">1.2x</span>
+        </div>
+        <input type="range" id="slider-bump" min="0" max="2.5" step="0.1" value="1.2" class="w-full h-1.5 bg-slate-700 rounded-lg" />
+      </div>
+    </div>
+  </div>
+
+  <!-- 左下角：导出分组显隐控制 -->
+  <div class="fixed bottom-3 left-3 z-20 bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-white shadow-2xl hidden sm:block">
+    <div class="text-[11px] font-semibold text-slate-400 mb-1.5">🧩 3D 分件显隐筛选</div>
+    <div class="flex flex-col gap-1 text-xs">
+      <label class="flex items-center gap-2 cursor-pointer hover:text-lime-300">
+        <input type="checkbox" checked data-layer="Building_Main" class="layer-toggle accent-lime-500 w-3.5 h-3.5 rounded" />
+        <span>L型楼体与后方冷藏室结构</span>
+      </label>
+      <label class="flex items-center gap-2 cursor-pointer hover:text-lime-300">
+        <input type="checkbox" checked data-layer="Sign_And_Awning" class="layer-toggle accent-lime-500 w-3.5 h-3.5 rounded" />
+        <span>外挂L型双招牌与双遮阳棚</span>
+      </label>
+      <label class="flex items-center gap-2 cursor-pointer hover:text-lime-300">
+        <input type="checkbox" checked data-layer="Exterior_Stalls" class="layer-toggle accent-lime-500 w-3.5 h-3.5 rounded" />
+        <span>正门两翼果摊与侧门外置饮料机</span>
+      </label>
+      <label class="flex items-center gap-2 cursor-pointer hover:text-lime-300">
+        <input type="checkbox" checked data-layer="Shop_Interior" class="layer-toggle accent-lime-500 w-3.5 h-3.5 rounded" />
+        <span>镜像L形收银水池/后墙烟草柜/水果冷柜/冷库</span>
+      </label>
+      <label class="flex items-center gap-2 cursor-pointer hover:text-lime-300">
+        <input type="checkbox" checked data-layer="Street_Environment" class="layer-toggle accent-lime-500 w-3.5 h-3.5 rounded" />
+        <span>左侧停车小路/宣传墙/主路</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- 右下角：OBJ & MTL 导出按钮 -->
+  <div class="fixed bottom-3 right-3 z-20 bg-slate-950/85 backdrop-blur-md border border-white/15 rounded-2xl p-3 text-white shadow-2xl flex flex-col gap-2 w-[220px]">
+    <div class="text-[11px] font-semibold text-slate-300">📦 导出至 UE5 / Blender</div>
+    <div class="flex gap-2">
+      <button id="btn-export-obj" class="flex-1 px-3 py-2 rounded-xl bg-[#68B828] hover:brightness-110 text-slate-950 font-bold text-xs shadow-lg transition cursor-pointer">
+        导出 .OBJ
+      </button>
+      <button id="btn-export-mtl" class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-xs transition cursor-pointer">
+        导出 .MTL
+      </button>
+    </div>
+  </div>
+
+  <!-- 悬浮提示框 -->
+  <div id="toast-box" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 bg-slate-950/95 border border-lime-400/60 text-white px-5 py-3 rounded-2xl shadow-2xl text-sm font-medium text-center">
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    /**
+     * ============================================================================
+     * 芸芸水果店 (Yunyun Fruit Shop) 完整自包含 PBR 3D 场景与 OBJ/MTL 导出器
+     * ============================================================================
+     */
+
+    let scene, camera, renderer, controls, pmremGenerator, envRT;
+    let hemiLight, sunLight, fillLight;
+    let bulbLight, coolerLight, tobaccoLight, coldRoomLight, signLight;
+    let frontSignMat, sideSignMat;
+    const bumpMaterials = [];
+    const sceneGroups = {};
+
+    const cameraPresets = {
+      corner:       { pos: [-10.8, 3.85, 11.4], target: [0.3, 2.0, -2.0] },
+      front:        { pos: [0.95, 2.05, 10.2],  target: [0.55, 1.75, -2.5] },
+      cashier:      { pos: [-0.20, 1.75, -1.65], target: [-0.75, 1.38, -4.95] },
+      fruitChiller: { pos: [0.40, 1.78, -1.55], target: [3.20, 1.35, -3.10] },
+      sideDoor:     { pos: [-6.10, 1.95, -3.55], target: [-2.10, 1.45, -3.85] },
+      coldRoom:     { pos: [1.25, 1.80, -3.10], target: [1.25, 1.40, -7.20] }
+    };
+    let camAnim = null;
+
+    function showFatalError(err) {
+      console.error(err);
+      const panel = document.getElementById('error-panel');
+      const msg = document.getElementById('error-msg');
+      if (panel && msg) {
+        msg.textContent = (err && err.stack) ? err.stack : String(err);
+        panel.classList.remove('hidden');
+      }
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      if (!box) return;
+      box.textContent = msg;
+      box.style.opacity = '1';
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => { box.style.opacity = '0'; }, 2800);
+    }
+
+    function hash2(x, y) {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    function makeCanvas(w, h) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return [c, c.getContext('2d')];
+    }
+
+    function toTexture(canvas, rx = 1, ry = 1, isColor = true) {
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(rx, ry);
+      tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    /**
+     * ============================================================================
+     * 1. 程序化 512x512 PBR 纹理库（完整自包含，零外部图片依赖）
+     * ============================================================================
+     */
+    function createWhiteTilePBR(rx = 5, ry = 5) {
+      const [cDiff, ctxD] = makeCanvas(512, 512);
+      const [cBump, ctxB] = makeCanvas(512, 512);
+      ctxD.fillStyle = '#CBD5E1';
+      ctxD.fillRect(0, 0, 512, 512);
+      ctxB.fillStyle = '#303030';
+      ctxB.fillRect(0, 0, 512, 512);
+
+      const cols = 8, rows = 16;
+      const tw = 512 / cols, th = 512 / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const jitter = Math.floor((hash2(c, r) - 0.5) * 14);
+          const v = 236 + jitter;
+          ctxD.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+          ctxD.fillRect(c * tw + 2, r * th + 2, tw - 4, th - 4);
+
+          ctxB.fillStyle = '#E5E5E5';
+          ctxB.fillRect(c * tw + 2, r * th + 2, tw - 4, th - 4);
+        }
+      }
+      // 雨水纵向污渍条纹
+      for (let i = 0; i < 48; i++) {
+        const sx = hash2(i, 11) * 512;
+        const sy = hash2(11, i) * 320;
+        const sh = 60 + hash2(i, 23) * 180;
+        const grad = ctxD.createLinearGradient(0, sy, 0, sy + sh);
+        grad.addColorStop(0, 'rgba(71,85,105,0.16)');
+        grad.addColorStop(1, 'rgba(71,85,105,0)');
+        ctxD.fillStyle = grad;
+        ctxD.fillRect(sx, sy, 3 + hash2(i, 7) * 5, sh);
+      }
+
+      const map = toTexture(cDiff, rx, ry, true);
+      const bumpMap = toTexture(cBump, rx, ry, false);
+      const mat = new THREE.MeshStandardMaterial({
+        name: 'Mat_Building_WhiteTile',
+        map,
+        bumpMap,
+        bumpScale: 0.018,
+        roughness: 0.42,
+        metalness: 0.05
+      });
+      bumpMaterials.push({ mat, baseBump: 0.018 });
+      return mat;
+    }
+
+    function createDarkMarblePBR() {
+      const [c, ctx] = makeCanvas(512, 512);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 90; i++) {
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(226,232,240,0.14)' : 'rgba(15,23,42,0.45)';
+        ctx.lineWidth = 1 + hash2(i, 5) * 3;
+        ctx.beginPath();
+        let x = hash2(i, 1) * 512, y = hash2(2, i) * 512;
+        ctx.moveTo(x, y);
+        for (let s = 0; s < 6; s++) {
+          x += (hash2(i, s + 10) - 0.5) * 110;
+          y += (hash2(s + 20, i) - 0.5) * 110;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(15,23,42,0.7)';
+      ctx.lineWidth = 3;
+      for (let g = 0; g <= 512; g += 128) {
+        ctx.beginPath(); ctx.moveTo(g, 0); ctx.lineTo(g, 512); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, g); ctx.lineTo(512, g); ctx.stroke();
+      }
+      return new THREE.MeshStandardMaterial({
+        name: 'Mat_Neighbor_DarkMarble',
+        map: toTexture(c, 2, 2, true),
+        roughness: 0.25,
+        metalness: 0.15
+      });
+    }
+
+    function createAsphaltPBR(rx = 10, ry = 8) {
+      const [cD, ctxD] = makeCanvas(512, 512);
+      const [cB, ctxB] = makeCanvas(512, 512);
+      ctxD.fillStyle = '#333942';
+      ctxD.fillRect(0, 0, 512, 512);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, 512, 512);
+
+      for (let i = 0; i < 2600; i++) {
+        const x = hash2(i, 3) * 512;
+        const y = hash2(7, i) * 512;
+        const r = 1 + hash2(i, 19) * 2.2;
+        const light = hash2(i, 31) > 0.5;
+        ctxD.fillStyle = light ? 'rgba(148,163,184,0.16)' : 'rgba(15,23,42,0.22)';
+        ctxD.fillRect(x, y, r, r);
+        ctxB.fillStyle = light ? '#B8B8B8' : '#484848';
+        ctxB.fillRect(x, y, r, r);
+      }
+      // 沥青裂缝与修补痕迹
+      ctxD.strokeStyle = 'rgba(15,23,42,0.45)';
+      ctxD.lineWidth = 2;
+      ctxD.beginPath();
+      ctxD.moveTo(40, 120); ctxD.lineTo(190, 210); ctxD.lineTo(340, 190);
+      ctxD.stroke();
+
+      const mat = new THREE.MeshStandardMaterial({
+        name: 'Mat_Asphalt_Road',
+        map: toTexture(cD, rx, ry, true),
+        bumpMap: toTexture(cB, rx, ry, false),
+        bumpScale: 0.025,
+        roughness: 0.86,
+        metalness: 0.04
+      });
+      bumpMaterials.push({ mat, baseBump: 0.025 });
+      return mat;
+    }
+
+    function createConcreteFloorPBR(rx = 6, ry = 6, isInterior = false) {
+      const [cD, ctxD] = makeCanvas(512, 512);
+      const [cB, ctxB] = makeCanvas(512, 512);
+      ctxD.fillStyle = isInterior ? '#DCE2E8' : '#AEB6C0';
+      ctxD.fillRect(0, 0, 512, 512);
+      ctxB.fillStyle = '#909090';
+      ctxB.fillRect(0, 0, 512, 512);
+
+      const step = isInterior ? 128 : 256;
+      ctxD.strokeStyle = isInterior ? 'rgba(100,116,139,0.35)' : 'rgba(71,85,105,0.42)';
+      ctxD.lineWidth = 3;
+      ctxB.strokeStyle = '#303030';
+      ctxB.lineWidth = 4;
+      for (let g = 0; g <= 512; g += step) {
+        ctxD.beginPath(); ctxD.moveTo(g, 0); ctxD.lineTo(g, 512); ctxD.stroke();
+        ctxD.beginPath(); ctxD.moveTo(0, g); ctxD.lineTo(512, g); ctxD.stroke();
+        ctxB.beginPath(); ctxB.moveTo(g, 0); ctxB.lineTo(g, 512); ctxB.stroke();
+        ctxB.beginPath(); ctxB.moveTo(0, g); ctxB.lineTo(512, g); ctxB.stroke();
+      }
+      for (let i = 0; i < 600; i++) {
+        const x = hash2(i, 4) * 512, y = hash2(9, i) * 512;
+        ctxD.fillStyle = 'rgba(51,65,85,0.08)';
+        ctxD.fillRect(x, y, 4, 4);
+      }
+
+      const mat = new THREE.MeshStandardMaterial({
+        name: isInterior ? 'Mat_Interior_TileFloor' : 'Mat_Sidewalk_Concrete',
+        map: toTexture(cD, rx, ry, true),
+        bumpMap: toTexture(cB, rx, ry, false),
+        bumpScale: 0.015,
+        roughness: isInterior ? 0.45 : 0.78
+      });
+      bumpMaterials.push({ mat, baseBump: 0.015 });
+      return mat;
+    }
+
+    function createWoodCounterPBR() {
+      const [c, ctx] = makeCanvas(512, 512);
+      ctx.fillStyle = '#78350F';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 120; i++) {
+        const y = (i / 120) * 512;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(146,64,14,0.35)' : 'rgba(69,26,3,0.35)';
+        ctx.fillRect(0, y, 512, 4);
+      }
+      ctx.strokeStyle = 'rgba(41,15,2,0.55)';
+      ctx.lineWidth = 3;
+      for (let x = 0; x <= 512; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+      }
+      return new THREE.MeshStandardMaterial({
+        name: 'Mat_Cashier_Wood',
+        map: toTexture(c, 2, 1, true),
+        roughness: 0.48,
+        metalness: 0.05
+      });
+    }
+
+    function createCratePBR(hexColor, matName) {
+      const [cD, ctxD] = makeCanvas(256, 256);
+      const [cB, ctxB] = makeCanvas(256, 256);
+      ctxD.fillStyle = hexColor;
+      ctxD.fillRect(0, 0, 256, 256);
+      ctxB.fillStyle = '#D0D0D0';
+      ctxB.fillRect(0, 0, 256, 256);
+
+      // 塑料周转筐镂空网格纹理
+      ctxD.fillStyle = 'rgba(15,23,42,0.48)';
+      ctxB.fillStyle = '#202020';
+      for (let y = 28; y < 228; y += 22) {
+        for (let x = 18; x < 238; x += 22) {
+          ctxD.fillRect(x, y, 14, 14);
+          ctxB.fillRect(x, y, 14, 14);
+        }
+      }
+      const mat = new THREE.MeshStandardMaterial({
+        name: matName,
+        map: toTexture(cD, 1, 1, true),
+        bumpMap: toTexture(cB, 1, 1, false),
+        bumpScale: 0.02,
+        roughness: 0.52
+      });
+      bumpMaterials.push({ mat, baseBump: 0.02 });
+      return mat;
+    }
+
+    function createAwningPBR(c1, c2, matName) {
+      const [c, ctx] = makeCanvas(512, 512);
+      const stripes = 16;
+      const sw = 512 / stripes;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 === 0 ? c1 : c2;
+        ctx.fillRect(i * sw, 0, sw, 512);
+      }
+      // 帆布编织纹与轻微风吹尘渍
+      ctx.fillStyle = 'rgba(15,23,42,0.08)';
+      for (let y = 0; y < 512; y += 4) ctx.fillRect(0, y, 512, 1);
+      return new THREE.MeshStandardMaterial({
+        name: matName,
+        map: toTexture(c, 2, 1, true),
+        roughness: 0.78,
+        side: THREE.DoubleSide
+      });
+    }
+
+    function createGreenPlaidTexture() {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#2E6F32';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = 'rgba(255,255,255,0.24)';
+      for (let i = 0; i < 256; i += 32) {
+        ctx.fillRect(i, 0, 6, 256);
+        ctx.fillRect(0, i, 256, 6);
+      }
+      return toTexture(c, 2, 2, true);
+    }
+
+    function createWatermelonPBR() {
+      const [c, ctx] = makeCanvas(256, 256);
+      ctx.fillStyle = '#3F8F29';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#143D12';
+      for (let i = 0; i < 12; i++) {
+        const bx = (i / 12) * 256;
+        ctx.beginPath();
+        for (let y = 0; y <= 256; y += 16) {
+          const wx = bx + Math.sin(y * 0.08 + i) * 5;
+          if (y === 0) ctx.moveTo(wx, y);
+          else ctx.lineTo(wx, y);
+        }
+        ctx.lineWidth = 8;
+        ctx.strokeStyle = '#133A10';
+        ctx.stroke();
+      }
+      return new THREE.MeshStandardMaterial({
+        name: 'Mat_Fruit_Watermelon',
+        map: toTexture(c, 1, 1, true),
+        roughness: 0.34
+      });
+    }
+
+    function createDurianPBR() {
+      const [cD, ctxD] = makeCanvas(256, 256);
+      const [cB, ctxB] = makeCanvas(256, 256);
+      ctxD.fillStyle = '#6B7228';
+      ctxD.fillRect(0, 0, 256, 256);
+      ctxB.fillStyle = '#202020';
+      ctxB.fillRect(0, 0, 256, 256);
+
+      for (let y = 8; y < 256; y += 16) {
+        for (let x = 8; x < 256; x += 16) {
+          const ox = x + ((y / 16) % 2) * 8;
+          ctxD.fillStyle = '#A3A83B';
+          ctxD.beginPath(); ctxD.arc(ox, y, 5, 0, Math.PI * 2); ctxD.fill();
+          ctxB.fillStyle = '#FFFFFF';
+          ctxB.beginPath(); ctxB.arc(ox, y, 5, 0, Math.PI * 2); ctxB.fill();
+        }
+      }
+      const mat = new THREE.MeshStandardMaterial({
+        name: 'Mat_Fruit_Durian',
+        map: toTexture(cD, 1, 1, true),
+        bumpMap: toTexture(cB, 1, 1, false),
+        bumpScale: 0.035,
+        roughness: 0.72
+      });
+      bumpMaterials.push({ mat, baseBump: 0.035 });
+      return mat;
+    }
+
+    function createCorrugatedColdPanelPBR(rx = 6, ry = 3) {
+      const [cD, ctxD] = makeCanvas(256, 256);
+      const [cB, ctxB] = makeCanvas(256, 256);
+      ctxD.fillStyle = '#CBD5E1';
+      ctxD.fillRect(0, 0, 256, 256);
+      ctxB.fillStyle = '#808080';
+      ctxB.fillRect(0, 0, 256, 256);
+      for (let x = 0; x < 256; x += 16) {
+        ctxD.fillStyle = x % 32 === 0 ? '#E2E8F0' : '#94A3B8';
+        ctxD.fillRect(x, 0, 8, 256);
+        ctxB.fillStyle = x % 32 === 0 ? '#E0E0E0' : '#303030';
+        ctxB.fillRect(x, 0, 8, 256);
+      }
+      return new THREE.MeshStandardMaterial({
+        name: 'Mat_ColdRoom_Panel',
+        map: toTexture(cD, rx, ry, true),
+        bumpMap: toTexture(cB, rx, ry, false),
+        bumpScale: 0.02,
+        roughness: 0.35,
+        metalness: 0.45
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 2. 招牌、海报、价格牌、收款码、温控屏文字贴图生成器
+     * ============================================================================
+     */
+    function createSignboardTexture(isSide = false) {
+      const [c, ctx] = makeCanvas(1024, 256);
+      // 亮绿灯箱底色
+      ctx.fillStyle = '#74C42D';
+      ctx.fillRect(0, 0, 1024, 256);
+
+      // 白色圆角内框
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.roundRect(24, 22, 976, 212, 95);
+      ctx.fill();
+
+      ctx.strokeStyle = '#74C42D';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.roundRect(34, 30, 956, 196, 86);
+      ctx.stroke();
+
+      // 左侧竖大拇指猴子吉祥物简笔插画
+      const mx = isSide ? 115 : 135, my = 128;
+      ctx.fillStyle = '#8B4513';
+      ctx.beginPath(); ctx.arc(mx, my - 26, 28, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FDE68A';
+      ctx.beginPath(); ctx.arc(mx, my - 22, 20, 0, Math.PI * 2); ctx.fill();
+      // 猴子眼睛与笑脸
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.arc(mx - 7, my - 26, 3, 0, Math.PI * 2); ctx.arc(mx + 7, my - 26, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#DC2626'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(mx, my - 18, 9, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+      // 绿色背带裤身体
+      ctx.fillStyle = '#16A34A';
+      ctx.fillRect(mx - 16, my + 2, 32, 36);
+      // 托着粉红水蜜桃
+      ctx.fillStyle = '#F472B6';
+      ctx.beginPath(); ctx.arc(mx + 34, my - 12, 14, 0, Math.PI * 2); ctx.fill();
+
+      // 主标题：“芸芸水果”
+      ctx.fillStyle = '#68B828';
+      ctx.font = 'bold 104px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('芸 芸 水 果', isSide ? 190 : 215, 114);
+
+      // 副标题与订购热线
+      ctx.fillStyle = '#4D7C0F';
+      ctx.font = 'bold 22px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText('订购热线: 15180245335刘', isSide ? 195 : 220, 188);
+
+      ctx.fillStyle = '#68B828';
+      ctx.beginPath();
+      ctx.roundRect(isSide ? 470 : 500, 172, 310, 30, 14);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 18px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText('承接企业团购订单 一件也是批发价', isSide ? 484 : 514, 188);
+
+      // 右侧缤纷果盘插画
+      const fx = isSide ? 875 : 900, fy = 128;
+      ctx.fillStyle = '#FACC15'; ctx.beginPath(); ctx.arc(fx - 25, fy + 10, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(fx + 18, fy + 14, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7E22CE'; ctx.beginPath(); ctx.arc(fx - 12, fy - 24, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(fx + 22, fy - 18, 20, 0, Math.PI * 2); ctx.fill();
+
+      return toTexture(c, 1, 1, true);
+    }
+
+    function createWelcomeBannerTexture() {
+      const [c, ctx] = makeCanvas(256, 512);
+      ctx.fillStyle = '#15803D';
+      ctx.fillRect(0, 0, 256, 512);
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(12, 12, 232, 488);
+
+      ctx.fillStyle = '#FDE047';
+      ctx.font = 'bold 42px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('芸芸水果', 128, 95);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 48px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText('欢迎您', 128, 175);
+
+      // 底部水果组合图
+      ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(128, 340, 48, 0, Math.PI); ctx.fill();
+      ctx.fillStyle = '#FACC15'; ctx.beginPath(); ctx.arc(95, 295, 28, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#A855F7'; ctx.beginPath(); ctx.arc(160, 295, 28, 0, Math.PI * 2); ctx.fill();
+      return toTexture(c, 1, 1, true);
+    }
+
+    function createPriceTagTexture(title, price) {
+      const [c, ctx] = makeCanvas(256, 192);
+      ctx.fillStyle = '#D9B98E';
+      ctx.fillRect(0, 0, 256, 192);
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, 240, 176);
+      ctx.fillStyle = '#1E293B';
+      ctx.font = 'bold 34px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 128, 68);
+      ctx.fillStyle = '#DC2626';
+      ctx.font = 'bold 44px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.fillText(price, 128, 138);
+      return toTexture(c, 1, 1, true);
+    }
+
+    function createPayStandTexture() {
+      const [c, ctx] = makeCanvas(128, 192);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, 128, 192);
+      ctx.fillStyle = '#16A34A'; ctx.fillRect(0, 0, 64, 34);
+      ctx.fillStyle = '#0284C7'; ctx.fillRect(64, 0, 64, 34);
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(26, 56, 76, 76);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(38, 68, 20, 20);
+      ctx.fillRect(70, 96, 20, 20);
+      return toTexture(c, 1, 1, true);
+    }
+
+    function createColdRoomDisplayTexture() {
+      const [c, ctx] = makeCanvas(256, 160);
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(0, 0, 256, 160);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, 240, 144);
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = 'bold 54px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('+3.2°C', 128, 92);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '18px sans-serif';
+      ctx.fillText('COLD STORAGE', 128, 134);
+      return toTexture(c, 1, 1, true);
+    }
+
+    function createPropagandaWallTexture() {
+      const [c, ctx] = makeCanvas(1024, 256);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(0, 0, 1024, 256);
+      // 底部灰蓝瓷砖裙边
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(0, 212, 1024, 44);
+
+      // 4块红框宣传栏海报
+      for (let i = 0; i < 4; i++) {
+        const bx = 95 + i * 225;
+        ctx.fillStyle = '#DC2626';
+        ctx.fillRect(bx, 22, 205, 178);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(bx + 10, 52, 185, 138);
+        ctx.fillStyle = '#FACC15';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.fillText('深入学习宣传贯彻全会精神', bx + 14, 42);
+        ctx.fillStyle = '#94A3B8';
+        for (let l = 0; l < 7; l++) {
+          ctx.fillRect(bx + 20, 66 + l * 16, 165, 6);
+        }
+      }
+      // 左侧红色招租小广告
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(18, 45, 58, 86);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('单间招租', 20, 74);
+      return toTexture(c, 1, 1, true);
+    }
+
+    function createParkingSignTexture() {
+      const [c, ctx] = makeCanvas(128, 384);
+      ctx.fillStyle = '#1D4ED8';
+      ctx.fillRect(0, 0, 128, 384);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(8, 8, 112, 368);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 38px "PingFang SC", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ['酒', '店', '停', '车', '场'].forEach((ch, idx) => {
+        ctx.fillText(ch, 64, 72 + idx * 62);
+      });
+      return toTexture(c, 1, 1, true);
+    }
+
+    /**
+     * ============================================================================
+     * 3. 建筑构件工厂（伸缩遮阳棚、侧门外置饮料冰箱、右侧多层水果风幕柜）
+     * ============================================================================
+     */
+    function createRetractableAwning(width, reach, dropY, fabricMat, steelMat) {
+      const group = new THREE.Group();
+      const angle = Math.atan2(dropY, reach);
+      const slopeLen = Math.hypot(reach, dropY);
+
+      // 卷轴盒
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, width, 12), steelMat);
+      roller.rotation.z = Math.PI / 2;
+      group.add(roller);
+
+      // 带自然下垂弧度的帆布顶面
+      const geo = new THREE.PlaneGeometry(width, slopeLen, 16, 8);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const yLocal = pos.getY(i);
+        const t = (yLocal + slopeLen / 2) / slopeLen;
+        const sag = -Math.sin(t * Math.PI) * 0.055;
+        pos.setZ(i, sag);
+      }
+      geo.computeVertexNormals();
+
+      const cloth = new THREE.Mesh(geo, fabricMat);
+      cloth.rotation.x = -Math.PI / 2 + angle;
+      cloth.position.set(0, -dropY / 2, reach / 2);
+      cloth.castShadow = true;
+      cloth.receiveShadow = true;
+      group.add(cloth);
+
+      // 前横梁与波浪垂边
+      const frontBar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, width, 10), steelMat);
+      frontBar.rotation.z = Math.PI / 2;
+      frontBar.position.set(0, -dropY, reach);
+      group.add(frontBar);
+
+      const scallopCount = Math.floor(width / 0.28);
+      const sw = width / scallopCount;
+      for (let i = 0; i < scallopCount; i++) {
+        const sx = -width / 2 + sw * (i + 0.5);
+        const flap = new THREE.Mesh(new THREE.CircleGeometry(sw * 0.48, 10, Math.PI, Math.PI), fabricMat);
+        flap.position.set(sx, -dropY - 0.02, reach + 0.01);
+        group.add(flap);
+      }
+
+      // 两侧折叠曲臂支架
+      [-width * 0.38, width * 0.38].forEach((ax) => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, slopeLen * 0.92), steelMat);
+        arm.rotation.x = angle;
+        arm.position.set(ax, -dropY * 0.52, reach * 0.48);
+        group.add(arm);
+      });
+
+      return group;
+    }
+
+    function createBeverageCooler(w, h, d, isDouble = false) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ name: 'Mat_Cooler_Body', color: 0x1E293B, roughness: 0.4, metalness: 0.4 });
+      const topSignMat = new THREE.MeshStandardMaterial({ name: 'Mat_Cooler_Header', color: 0xEF4444, emissive: 0xB91C1C, emissiveIntensity: 0.45 });
+      const innerBackMat = new THREE.MeshStandardMaterial({ name: 'Mat_Cooler_Inner', color: 0xE2E8F0, emissive: 0xBAE6FD, emissiveIntensity: 0.35 });
+      const glassDoorMat = new THREE.MeshPhysicalMaterial({
+        name: 'Mat_Cooler_Glass',
+        color: 0xE0F2FE,
+        transparent: true,
+        opacity: 0.24,
+        roughness: 0.08
+      });
+
+      // 外壳与顶部红色灯箱
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), bodyMat);
+      back.position.set(0, h / 2, -d / 2 + 0.03);
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, d), bodyMat);
+      sideL.position.set(-w / 2 + 0.025, h / 2, 0);
+      const sideR = sideL.clone(); sideR.position.x = w / 2 - 0.025;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), bodyMat);
+      base.position.set(0, 0.11, 0);
+      const header = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), topSignMat);
+      header.position.set(0, h - 0.12, 0);
+      const innerBack = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.12, h - 0.50), innerBackMat);
+      innerBack.position.set(0, h / 2 - 0.02, -d / 2 + 0.065);
+      group.add(back, sideL, sideR, base, header, innerBack);
+
+      // 多层层架与彩色饮料瓶
+      const drinkColors = [0xEF4444, 0x3B82F6, 0x22C55E, 0xFACC15, 0xF97316, 0xA855F7];
+      const bottleGeo = new THREE.CylinderGeometry(0.026, 0.028, 0.18, 8);
+      const shelfMat = new THREE.MeshStandardMaterial({ name: 'Mat_Cooler_Shelf', color: 0xCBD5E1, metalness: 0.6, roughness: 0.3 });
+
+      for (let tier = 0; tier < 5; tier++) {
+        const sy = 0.32 + tier * 0.30;
+        const shelf = new THREE.Mesh(new THREE.BoxGeometry(w - 0.12, 0.015, d - 0.12), shelfMat);
+        shelf.position.set(0, sy, 0);
+        group.add(shelf);
+
+        const cols = Math.floor((w - 0.16) / 0.075);
+        for (let c = 0; c < cols; c++) {
+          const bx = -(w - 0.16) / 2 + 0.038 + c * 0.075;
+          const bMat = new THREE.MeshStandardMaterial({
+            name: 'Mat_Drink_Bottle_' + ((tier + c) % 6),
+            color: drinkColors[(tier * 2 + c) % drinkColors.length],
+            roughness: 0.25
+          });
+          const bottle = new THREE.Mesh(bottleGeo, bMat);
+          bottle.position.set(bx, sy + 0.095, 0.06);
+          group.add(bottle);
+        }
+      }
+
+      // 透明玻璃门与黑色门框
+      if (isDouble) {
+        const dw = (w - 0.08) / 2;
+        [-dw / 2, dw / 2].forEach((dx) => {
+          const door = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.02, h - 0.48, 0.02), glassDoorMat);
+          door.position.set(dx, h / 2 - 0.02, d / 2 - 0.02);
+          group.add(door);
+        });
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.03, h - 0.48, 0.03), bodyMat);
+        mullion.position.set(0, h / 2 - 0.02, d / 2 - 0.015);
+        group.add(mullion);
+      } else {
+        const door = new THREE.Mesh(new THREE.BoxGeometry(w - 0.10, h - 0.48, 0.02), glassDoorMat);
+        door.position.set(0, h / 2 - 0.02, d / 2 - 0.02);
+        group.add(door);
+      }
+
+      return group;
+    }
+
+    function createFruitDisplayChiller(w, h, d) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ name: 'Mat_FruitChiller_Body', color: 0x1E293B, roughness: 0.35, metalness: 0.45 });
+      const greenTrimMat = new THREE.MeshStandardMaterial({ name: 'Mat_FruitChiller_Green', color: 0x16A34A, roughness: 0.38 });
+      const topLampMat = new THREE.MeshStandardMaterial({ name: 'Mat_FruitChiller_Lamp', color: 0xFFFFFF, emissive: 0xE0F2FE, emissiveIntensity: 1.2 });
+      const trayMat = new THREE.MeshStandardMaterial({ name: 'Mat_FruitChiller_Tray', color: 0xCBD5E1, metalness: 0.75, roughness: 0.25 });
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w, 0.48, d), bodyMat);
+      base.position.set(0, 0.24, 0);
+      const greenStrip = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.28, d + 0.02), greenTrimMat);
+      greenStrip.position.set(0, 0.24, 0);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.08), bodyMat);
+      back.position.set(0, h / 2, -d / 2 + 0.04);
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.05, h, d), bodyMat);
+      sideL.position.set(-w / 2 + 0.025, h / 2, 0);
+      const sideR = sideL.clone(); sideR.position.x = w / 2 - 0.025;
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, d), greenTrimMat);
+      canopy.position.set(0, h - 0.11, 0);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(w - 0.14, 0.03, 0.12), topLampMat);
+      lamp.position.set(0, h - 0.23, 0.12);
+      group.add(base, greenStrip, back, sideL, sideR, canopy, lamp);
+
+      // 四层倾斜不锈钢托盘 + 葡萄/草莓/车厘子/鲜切盒
+      const tierColors = [0x6D28D9, 0xDC2626, 0x991B1B, 0xF59E0B];
+      for (let t = 0; t < 4; t++) {
+        const ty = 0.56 + t * 0.30;
+        const tray = new THREE.Mesh(new THREE.BoxGeometry(w - 0.12, 0.025, d - 0.16), trayMat);
+        tray.position.set(0, ty, 0.02);
+        tray.rotation.x = 0.14;
+        group.add(tray);
+
+        const itemMat = new THREE.MeshStandardMaterial({
+          name: 'Mat_Chiller_Fruit_' + t,
+          color: tierColors[t],
+          roughness: 0.3
+        });
+        const cols = 7;
+        for (let c = 0; c < cols; c++) {
+          const ix = -(w - 0.22) / 2 + c * ((w - 0.22) / (cols - 1));
+          const item = t === 3
+            ? new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.07, 0.18), itemMat)
+            : new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), itemMat);
+          item.position.set(ix, ty + 0.05, 0.06);
+          group.add(item);
+        }
+      }
+
+      return group;
+    }
+
+    /**
+     * ============================================================================
+     * 4. 镜像 L 形收银台（仅左侧贴近侧门墙）+ 洗水果水池 + 后墙烟草柜
+     * ============================================================================
+     */
+    function buildLShapedCashierSinkAndTobacco(parentGroup, woodMat, steelMat) {
+      const group = new THREE.Group();
+      group.name = 'L_Cashier_Sink_Tobacco';
+
+      const quartzMat = new THREE.MeshStandardMaterial({ name: 'Mat_Cashier_Quartz', color: 0xF8FAFC, roughness: 0.22, metalness: 0.05 });
+      const basinMat = new THREE.MeshStandardMaterial({ name: 'Mat_Sink_Stainless', color: 0x94A3B8, metalness: 0.85, roughness: 0.22 });
+      const waterMat = new THREE.MeshPhysicalMaterial({
+        name: 'Mat_Sink_Water',
+        color: 0x38BDF8,
+        transparent: true,
+        opacity: 0.62,
+        roughness: 0.04
+      });
+      const darkPlasticMat = new THREE.MeshStandardMaterial({ name: 'Mat_POS_Plastic', color: 0x0F172A, roughness: 0.35 });
+      const screenGlowMat = new THREE.MeshStandardMaterial({ name: 'Mat_POS_Screen', color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.65 });
+
+      // 1. 前翼主收银台（X ∈ [-1.85, +0.35], Z ∈ [-3.90, -4.55], Y = 0.86m，右端悬空，收银员在后方面向 +Z 正门）
+      const frontWingBody = new THREE.Mesh(new THREE.BoxGeometry(2.20, 0.84, 0.65), woodMat);
+      frontWingBody.position.set(-0.75, 0.42, -4.225);
+      frontWingBody.castShadow = true; frontWingBody.receiveShadow = true;
+      const frontWingQuartz = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.04, 0.69), quartzMat);
+      frontWingQuartz.position.set(-0.75, 0.86, -4.225);
+      group.add(frontWingBody, frontWingQuartz);
+
+      // 2. 左翼贴墙水池柜体（X ∈ [-1.85, -1.05], Z ∈ [-4.55, -5.30], Y = 0.86m，贴紧左侧墙）
+      const sinkRightWall = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.84, 0.75), woodMat);
+      sinkRightWall.position.set(-1.11, 0.42, -4.925);
+      const sinkBackWall = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.84, 0.12), woodMat);
+      sinkBackWall.position.set(-1.45, 0.42, -5.24);
+      const sinkBottomCabinet = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.48, 0.75), woodMat);
+      sinkBottomCabinet.position.set(-1.45, 0.24, -4.925);
+      group.add(sinkRightWall, sinkBackWall, sinkBottomCabinet);
+
+      const qSinkRight = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.77), quartzMat);
+      qSinkRight.position.set(-1.10, 0.86, -4.925);
+      const qSinkLeft = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.04, 0.77), quartzMat);
+      qSinkLeft.position.set(-1.81, 0.86, -4.925);
+      const qSinkBack = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.04, 0.14), quartzMat);
+      qSinkBack.position.set(-1.45, 0.86, -5.24);
+      group.add(qSinkRight, qSinkLeft, qSinkBack);
+
+      // 下沉式不锈钢洗水果水池（X = -1.46, Z = -4.90）
+      const scX = -1.46, scZ = -4.90;
+      const sinkRim = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.018, 0.54), steelMat);
+      sinkRim.position.set(scX, 0.872, scZ);
+      const sinkBottom = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.02, 0.48), basinMat);
+      sinkBottom.position.set(scX, 0.52, scZ);
+      const sinkWallN = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.34, 0.02), basinMat);
+      sinkWallN.position.set(scX, 0.69, scZ - 0.23);
+      const sinkWallS = sinkWallN.clone(); sinkWallS.position.z = scZ + 0.23;
+      const sinkWallW = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.48), basinMat);
+      sinkWallW.position.set(scX - 0.24, 0.69, scZ);
+      const sinkWallE = sinkWallW.clone(); sinkWallE.position.x = scX + 0.24;
+
+      const waterSurface = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.46), waterMat);
+      waterSurface.rotation.x = -Math.PI / 2;
+      waterSurface.position.set(scX, 0.74, scZ);
+
+      // 高抛万向水龙头（安装在左墙侧 X = -1.80）
+      const faucetBase = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 0.05, 12), steelMat);
+      faucetBase.position.set(-1.80, 0.90, scZ);
+      const faucetCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.80, 0.92, scZ),
+        new THREE.Vector3(-1.79, 1.26, scZ),
+        new THREE.Vector3(-1.60, 1.32, scZ),
+        new THREE.Vector3(-1.48, 1.18, scZ)
+      ]);
+      const faucetNeck = new THREE.Mesh(new THREE.TubeGeometry(faucetCurve, 14, 0.013, 8, false), steelMat);
+      const faucetNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.04, 10), steelMat);
+      faucetNozzle.position.set(-1.48, 1.16, scZ);
+      group.add(sinkRim, sinkBottom, sinkWallN, sinkWallS, sinkWallW, sinkWallE, waterSurface, faucetBase, faucetNeck, faucetNozzle);
+
+      // 装满红苹果的蓝色沥水篮
+      const washBasket = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.10, 0.11, 14), new THREE.MeshStandardMaterial({ name: 'Mat_Wash_Basket', color: 0x38BDF8, roughness: 0.45 }));
+      washBasket.position.set(-1.45, 0.935, -4.22);
+      const washedAppleMat = new THREE.MeshStandardMaterial({ name: 'Mat_Washed_Apple', color: 0xDC2626, roughness: 0.15 });
+      [[-0.03, 0.02], [0.04, -0.02], [0.0, 0.03], [-0.02, -0.03], [0.02, 0.01]].forEach(([ax, az]) => {
+        const wa = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), washedAppleMat);
+        wa.position.set(-1.45 + ax, 0.99, -4.22 + az);
+        group.add(wa);
+      });
+      group.add(washBasket);
+
+      // 前翼收银设备（POS 触摸屏、扫码枪、收款码立牌、小票机、红色塑料袋架）
+      const posStand = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.17, 0.16), darkPlasticMat);
+      posStand.position.set(-0.45, 0.965, -4.24);
+      const posScreenBody = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.26, 0.032), darkPlasticMat);
+      posScreenBody.position.set(-0.45, 1.12, -4.26);
+      posScreenBody.rotation.x = -0.24;
+      const posScreenDisplay = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), screenGlowMat);
+      posScreenDisplay.position.set(-0.45, 1.12, -4.278);
+      posScreenDisplay.rotation.set(0.24, Math.PI, 0);
+
+      const scannerBase = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.10), darkPlasticMat);
+      scannerBase.position.set(-0.12, 0.895, -4.08);
+      const scannerHead = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.07), darkPlasticMat);
+      scannerHead.position.set(-0.12, 0.97, -4.08);
+      scannerHead.rotation.x = -0.32;
+
+      const receiptPrinter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.17), darkPlasticMat);
+      receiptPrinter.position.set(-0.76, 0.94, -4.26);
+
+      const payStandMat = new THREE.MeshStandardMaterial({ name: 'Mat_Pay_QR_Stand', map: createPayStandTexture(), roughness: 0.35 });
+      const payStand = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.24, 0.015), payStandMat);
+      payStand.position.set(-1.02, 0.995, -4.02);
+      payStand.rotation.x = -0.15;
+
+      const bagRack = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.32, 8), steelMat);
+      bagRack.position.set(0.22, 1.04, -4.38);
+      const bagPack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.03), new THREE.MeshStandardMaterial({ name: 'Mat_Plastic_Bags', color: 0xEF4444, roughness: 0.5 }));
+      bagPack.position.set(0.20, 1.03, -4.38);
+      group.add(posStand, posScreenBody, posScreenDisplay, scannerBase, scannerHead, receiptPrinter, payStand, bagRack, bagPack);
+
+      // 3. 后墙悬挂多层玻璃推拉门烟草柜（Z = -5.78，X ∈ [-1.75, +0.25], Y ∈ [1.45, 2.50]，正对正门）
+      const cabW = 2.00, cabH = 1.05, cabD = 0.22;
+      const cabX = -0.75, cabY = 1.975, cabZ = -5.77;
+
+      const cabWoodMat = new THREE.MeshStandardMaterial({ name: 'Mat_Tobacco_Cab_Body', color: 0x292524, roughness: 0.38, metalness: 0.35 });
+      const cabBackMat = new THREE.MeshStandardMaterial({ name: 'Mat_Tobacco_Cab_Back', color: 0xFEF3C7, emissive: 0xFDE68A, emissiveIntensity: 0.42 });
+      const glassSlideMat = new THREE.MeshPhysicalMaterial({
+        name: 'Mat_Tobacco_GlassDoor',
+        color: 0xE0F2FE,
+        transparent: true,
+        opacity: 0.22,
+        roughness: 0.06
+      });
+
+      const cabTop = new THREE.Mesh(new THREE.BoxGeometry(cabW, 0.04, cabD), cabWoodMat);
+      cabTop.position.set(cabX, cabY + cabH / 2 - 0.02, cabZ);
+      const cabBot = cabTop.clone(); cabBot.position.y = cabY - cabH / 2 + 0.02;
+      const cabSideL = new THREE.Mesh(new THREE.BoxGeometry(0.04, cabH, cabD), cabWoodMat);
+      cabSideL.position.set(cabX - cabW / 2 + 0.02, cabY, cabZ);
+      const cabSideR = cabSideL.clone(); cabSideR.position.x = cabX + cabW / 2 - 0.02;
+      const cabBack = new THREE.Mesh(new THREE.BoxGeometry(cabW - 0.06, cabH - 0.06, 0.02), cabBackMat);
+      cabBack.position.set(cabX, cabY, cabZ - cabD / 2 + 0.015);
+      group.add(cabTop, cabBot, cabSideL, cabSideR, cabBack);
+
+      const cigColors = [0xDC2626, 0xD97706, 0x1D4ED8, 0xE2E8F0, 0x059669, 0x7C2D12];
+      const ledTubeMat = new THREE.MeshStandardMaterial({ name: 'Mat_Tobacco_LED', color: 0xFFFBEB, emissive: 0xFDE047, emissiveIntensity: 1.5 });
+      const dummy = new THREE.Object3D();
+      const packMatrices = [], packTints = [];
+      const cartonMatrices = [], cartonTints = [];
+
+      for (let tier = 0; tier < 4; tier++) {
+        const sy = (cabY - cabH / 2 + 0.06) + tier * 0.245;
+        if (tier > 0) {
+          const shelf = new THREE.Mesh(new THREE.BoxGeometry(cabW - 0.08, 0.012, cabD - 0.05), glassSlideMat);
+          shelf.position.set(cabX, sy, cabZ);
+          group.add(shelf);
+        }
+        const ledBar = new THREE.Mesh(new THREE.BoxGeometry(cabW - 0.12, 0.014, 0.018), ledTubeMat);
+        ledBar.position.set(cabX, sy + 0.21, cabZ + cabD / 2 - 0.04);
+        group.add(ledBar);
+
+        if (tier < 3) {
+          for (let p = 0; p < 25; p++) {
+            const px = (cabX - cabW / 2 + 0.09) + p * 0.075;
+            const col = new THREE.Color(cigColors[(tier * 3 + p) % cigColors.length]);
+            dummy.position.set(px, sy + 0.054, cabZ + 0.025);
+            dummy.updateMatrix();
+            packMatrices.push(dummy.matrix.clone()); packTints.push(col);
+
+            dummy.position.set(px, sy + 0.076, cabZ - 0.025);
+            dummy.updateMatrix();
+            packMatrices.push(dummy.matrix.clone()); packTints.push(col);
+          }
+        } else {
+          for (let c = 0; c < 5; c++) {
+            for (let st = 0; st < 3; st++) {
+              const cx = (cabX - cabW / 2 + 0.22) + c * 0.38;
+              const cy = sy + 0.032 + st * 0.052;
+              dummy.position.set(cx, cy, cabZ);
+              dummy.updateMatrix();
+              cartonMatrices.push(dummy.matrix.clone());
+              cartonTints.push(new THREE.Color(cigColors[(c + st) % cigColors.length]));
+            }
+          }
+        }
+      }
+
+      const instPacks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.056, 0.098, 0.024), new THREE.MeshStandardMaterial({ name: 'Mat_Cigarette_Packs', color: 0xFFFFFF, roughness: 0.3 }), packMatrices.length);
+      packMatrices.forEach((m, i) => { instPacks.setMatrixAt(i, m); instPacks.setColorAt(i, packTints[i]); });
+      instPacks.instanceMatrix.needsUpdate = true;
+      if (instPacks.instanceColor) instPacks.instanceColor.needsUpdate = true;
+
+      const instCartons = new THREE.InstancedMesh(new THREE.BoxGeometry(0.30, 0.046, 0.085), new THREE.MeshStandardMaterial({ name: 'Mat_Cigarette_Cartons', color: 0xFFFFFF, roughness: 0.3 }), cartonMatrices.length);
+      cartonMatrices.forEach((m, i) => { instCartons.setMatrixAt(i, m); instCartons.setColorAt(i, cartonTints[i]); });
+      instCartons.instanceMatrix.needsUpdate = true;
+      if (instCartons.instanceColor) instCartons.instanceColor.needsUpdate = true;
+      group.add(instPacks, instCartons);
+
+      // 玻璃推拉门与拉手
+      const doorW = (cabW - 0.06) / 2 + 0.03;
+      const slideDoorL = new THREE.Mesh(new THREE.BoxGeometry(doorW, cabH - 0.08, 0.012), glassSlideMat);
+      slideDoorL.position.set(cabX - cabW / 4 + 0.01, cabY, cabZ + cabD / 2 - 0.022);
+      const slideDoorR = new THREE.Mesh(new THREE.BoxGeometry(doorW, cabH - 0.08, 0.012), glassSlideMat);
+      slideDoorR.position.set(cabX + cabW / 4 - 0.01, cabY, cabZ + cabD / 2 - 0.008);
+      const handleL = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.16, 0.018), steelMat);
+      handleL.position.set(cabX - 0.04, cabY, cabZ + cabD / 2 - 0.012);
+      const handleR = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.16, 0.018), steelMat);
+      handleR.position.set(cabX + 0.04, cabY, cabZ + cabD / 2 + 0.002);
+      group.add(slideDoorL, slideDoorR, handleL, handleR);
+
+      parentGroup.add(group);
+    }
+
+    /**
+     * ============================================================================
+     * 5. 无门步入式冷藏室（不设平开门扇，仅保温门框 + +3.2°C 数显 + PVC 防冷风门帘）
+     * ============================================================================
+     */
+    function buildWalkInColdRoom(parentGroup, steelMat, crateBlueMat, crateRedMat, crateYellowMat, crateGreenMat) {
+      const coldGroup = new THREE.Group();
+      coldGroup.name = 'WalkIn_Cold_Storage_Room';
+
+      const panelMat = createCorrugatedColdPanelPBR(6, 3);
+      const trimMat = new THREE.MeshStandardMaterial({ name: 'Mat_ColdRoom_Trim', color: 0x334155, metalness: 0.72, roughness: 0.35 });
+      const coldFloorMat = new THREE.MeshStandardMaterial({ name: 'Mat_ColdRoom_Floor', color: 0x64748B, roughness: 0.55, metalness: 0.25 });
+
+      // 冷库内部尺寸：X ∈ [-1.20, +3.70], Z ∈ [-6.12, -8.80], Y ∈ [0, 3.05]
+      const crFloor = new THREE.Mesh(new THREE.BoxGeometry(5.00, 0.08, 2.80), coldFloorMat);
+      crFloor.position.set(1.25, 0.04, -7.45); crFloor.receiveShadow = true;
+      const crCeiling = new THREE.Mesh(new THREE.BoxGeometry(5.00, 0.12, 2.80), panelMat);
+      crCeiling.position.set(1.25, 3.06, -7.45);
+      const crBackWall = new THREE.Mesh(new THREE.BoxGeometry(5.00, 3.06, 0.14), panelMat);
+      crBackWall.position.set(1.25, 1.53, -8.82); crBackWall.receiveShadow = true;
+      const crLeftWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.06, 2.80), panelMat);
+      crLeftWall.position.set(-1.22, 1.53, -7.45);
+      const crRightWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.06, 2.80), panelMat);
+      crRightWall.position.set(3.72, 1.53, -7.45);
+      coldGroup.add(crFloor, crCeiling, crBackWall, crLeftWall, crRightWall);
+
+      // 无门冷库门洞框（X ∈ [+0.55, +1.95], Y ∈ [0, 2.38], Z = -6.04，无铰链平开门扇）
+      const frameL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.38, 0.36), trimMat);
+      frameL.position.set(0.52, 1.19, -6.04);
+      const frameR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.38, 0.36), trimMat);
+      frameR.position.set(1.98, 1.19, -6.04);
+      const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.14, 0.36), trimMat);
+      frameTop.position.set(1.25, 2.38, -6.04);
+      coldGroup.add(frameL, frameR, frameTop);
+
+      // 门框右侧数码温度控制盒（+3.2°C）
+      const dispTex = createColdRoomDisplayTexture();
+      const displayBox = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.06), new THREE.MeshStandardMaterial({
+        name: 'Mat_ColdRoom_TempDisplay',
+        map: dispTex,
+        emissive: 0x0EA5E9,
+        emissiveMap: dispTex,
+        emissiveIntensity: 0.75
+      }));
+      displayBox.position.set(2.22, 1.68, -5.86);
+      coldGroup.add(displayBox);
+
+      // 门洞半透明重叠条状 PVC 防冷风门帘
+      const curtainRail = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.05, 0.06), steelMat);
+      curtainRail.position.set(1.25, 2.29, -5.98);
+      coldGroup.add(curtainRail);
+
+      const stripMat = new THREE.MeshPhysicalMaterial({
+        name: 'Mat_ColdRoom_PVCCurtain',
+        color: 0x99F6E4,
+        transparent: true,
+        opacity: 0.30,
+        roughness: 0.16,
+        side: THREE.DoubleSide
+      });
+      const stripCount = 10;
+      const sw = 1.38 / stripCount;
+      for (let i = 0; i < stripCount; i++) {
+        const sx = 0.58 + sw * (i + 0.5);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(sw * 1.15, 2.26, 0.006), stripMat);
+        strip.position.set(sx, 1.15, -5.98 + (i % 2) * 0.016);
+        coldGroup.add(strip);
+      }
+
+      // 顶部吊装大型双风扇工业冷风机
+      const evapBody = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.46, 0.52), steelMat);
+      evapBody.position.set(1.25, 2.68, -8.45);
+      const fanGrillMat = new THREE.MeshStandardMaterial({ name: 'Mat_Evap_Fan', color: 0x0F172A, roughness: 0.4 });
+      [-0.48, 0.48].forEach((fx) => {
+        const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 16), fanGrillMat);
+        fan.rotation.x = Math.PI / 2;
+        fan.position.set(1.25 + fx, 2.68, -8.18);
+        coldGroup.add(fan);
+      });
+      const coldLamp = new THREE.Mesh(new THREE.BoxGeometry(1.20, 0.04, 0.12), new THREE.MeshStandardMaterial({
+        name: 'Mat_ColdRoom_Lamp',
+        color: 0xFFFFFF,
+        emissive: 0xBAE6FD,
+        emissiveIntensity: 1.5
+      }));
+      coldLamp.position.set(1.25, 2.98, -7.35);
+      coldGroup.add(evapBody, coldLamp);
+
+      // 冷库内两侧托盘与高垛批发果箱
+      const palletMat = new THREE.MeshStandardMaterial({ name: 'Mat_ColdRoom_Pallet', color: 0x1D4ED8, roughness: 0.65 });
+      const cartonMat = new THREE.MeshStandardMaterial({ name: 'Mat_ColdRoom_Carton', color: 0xA16207, roughness: 0.82 });
+      const crateMats = [crateBlueMat, crateRedMat, crateYellowMat, crateGreenMat];
+
+      for (let zIdx = 0; zIdx < 3; zIdx++) {
+        const pz = -6.65 - zIdx * 0.72;
+        const palletL = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.62), palletMat);
+        palletL.position.set(-0.35, 0.06, pz);
+        const palletR = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.62), palletMat);
+        palletR.position.set(2.85, 0.06, pz);
+        coldGroup.add(palletL, palletR);
+
+        for (let stack = 0; stack < 2; stack++) {
+          for (let h = 0; h < 4; h++) {
+            const boxL = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.32, 0.48), crateMats[(zIdx + stack + h) % 4]);
+            boxL.position.set(-0.65 + stack * 0.62, 0.28 + h * 0.33, pz);
+            boxL.castShadow = true;
+
+            const isCarton = (zIdx + stack) % 2 === 0;
+            const boxR = new THREE.Mesh(
+              new THREE.BoxGeometry(0.56, 0.32, 0.48),
+              isCarton ? cartonMat : crateMats[(zIdx + h) % 4]
+            );
+            boxR.position.set(2.55 + stack * 0.62, 0.28 + h * 0.33, pz);
+            boxR.castShadow = true;
+            coldGroup.add(boxL, boxR);
+          }
+        }
+      }
+
+      parentGroup.add(coldGroup);
+    }
+
+    function createSecurityWindow(w, h, d, frameMat, glassMat) {
+      const winGroup = new THREE.Group();
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), glassMat);
+      winGroup.add(glass);
+
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.026, d), frameMat);
+      topBar.position.set(0, h / 2, d / 2);
+      const botBar = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.026, d), frameMat);
+      botBar.position.set(0, -h / 2, d / 2);
+      winGroup.add(topBar, botBar);
+
+      const cols = Math.floor(w / 0.16);
+      for (let i = 0; i <= cols; i++) {
+        const x = -w / 2 + (w / cols) * i;
+        const vBar = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, h, 6), frameMat);
+        vBar.position.set(x, 0, d);
+        winGroup.add(vBar);
+      }
+      const rows = Math.floor(h / 0.26);
+      for (let j = 0; j <= rows; j++) {
+        const y = -h / 2 + (h / rows) * j;
+        const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, w, 6), frameMat);
+        hBar.rotation.z = Math.PI / 2;
+        hBar.position.set(0, y, d);
+        winGroup.add(hBar);
+      }
+      return winGroup;
+    }
+
+    function createParkedWhiteSUV() {
+      const car = new THREE.Group();
+      const paintMat = new THREE.MeshStandardMaterial({ name: 'Mat_Car_WhitePaint', color: 0xF1F5F9, roughness: 0.24, metalness: 0.22 });
+      const cabinGlassMat = new THREE.MeshStandardMaterial({ name: 'Mat_Car_Glass', color: 0x0F172A, roughness: 0.1, metalness: 0.75 });
+      const tireMat = new THREE.MeshStandardMaterial({ name: 'Mat_Car_Tire', color: 0x111827, roughness: 0.85 });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.68, 4.35), paintMat);
+      chassis.position.set(0, 0.62, 0); chassis.castShadow = true;
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.58, 2.45), cabinGlassMat);
+      cabin.position.set(0, 1.22, -0.25);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.08, 2.38), paintMat);
+      roof.position.set(0, 1.52, -0.25);
+      car.add(chassis, cabin, roof);
+
+      [[-0.92, 1.35], [0.92, 1.35], [-0.92, -1.35], [0.92, -1.35]].forEach(([wx, wz]) => {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 14), tireMat);
+        wheel.rotation.z = Math.PI / 2; wheel.position.set(wx, 0.36, wz);
+        car.add(wheel);
+      });
+      return car;
+    }
+
+    /**
+     * ============================================================================
+     * 6. 批量写实水果填充（正门两翼 + 侧边果摊 + 店内榴莲台/精品西瓜台）
+     * ============================================================================
+     */
+    function populateFruits(extParent, intParent) {
+      const wmGeo = new THREE.SphereGeometry(0.145, 18, 14);
+      wmGeo.scale(1.18, 0.94, 0.94);
+      const wmMat = createWatermelonPBR();
+
+      const bananaCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.085, 0.02, 0),
+        new THREE.Vector3(-0.03, -0.015, 0),
+        new THREE.Vector3(0.03, -0.015, 0),
+        new THREE.Vector3(0.085, 0.025, 0)
+      ]);
+      const bnGeo = new THREE.TubeGeometry(bananaCurve, 10, 0.021, 6, false);
+      const bnMat = new THREE.MeshStandardMaterial({ name: 'Mat_Fruit_Banana', color: 0xEAB308, roughness: 0.42 });
+
+      const orangeGeo = new THREE.SphereGeometry(0.052, 14, 10);
+      const orangeMat = new THREE.MeshStandardMaterial({ name: 'Mat_Fruit_Orange', color: 0xEA580C, roughness: 0.46 });
+
+      const appleGeo = new THREE.SphereGeometry(0.056, 14, 10);
+      appleGeo.scale(1.0, 0.92, 1.0);
+      const appleMat = new THREE.MeshStandardMaterial({ name: 'Mat_Fruit_Apple', color: 0xB91C1C, roughness: 0.32 });
+
+      const pearGeo = new THREE.SphereGeometry(0.054, 14, 10);
+      pearGeo.scale(0.92, 1.12, 0.92);
+      const pearMat = new THREE.MeshStandardMaterial({ name: 'Mat_Fruit_Pear', color: 0x84CC16, roughness: 0.38 });
+
+      const dragonGeo = new THREE.SphereGeometry(0.064, 14, 10);
+      dragonGeo.scale(0.88, 1.25, 0.88);
+      const dragonMat = new THREE.MeshStandardMaterial({ name: 'Mat_Fruit_DragonFruit', color: 0xDB2777, roughness: 0.42 });
+
+      const durianGeo = new THREE.SphereGeometry(0.155, 20, 16);
+      durianGeo.scale(0.94, 1.24, 0.94);
+      const durianMat = createDurianPBR();
+
+      const buckets = {
+        ext_wm: [], ext_bn: [], ext_or: [], ext_ap: [], ext_pr: [], ext_dr: [],
+        int_wm: [], int_du: []
+      };
+
+      const dummy = new THREE.Object3D();
+      const push = (list, x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => {
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(rx, ry, rz);
+        dummy.scale.setScalar(s);
+        dummy.updateMatrix();
+        list.push(dummy.matrix.clone());
+      };
+
+      // 正门左翼摊位西瓜与香蕉（X ∈ [-1.75, -0.55]，留出中央 2.3m 主通道）
+      [[-1.48, 0.64, 0.85], [-0.84, 0.64, 0.85], [-1.48, 0.64, 1.35]].forEach(([bx, by, bz], idx) => {
+        [[-0.14, -0.1], [0.14, -0.1], [-0.14, 0.1], [0.14, 0.1]].forEach(([ox, oz], k) => {
+          push(buckets.ext_wm, bx + ox, by + 0.06, bz + oz, 0.2, k * 1.3 + idx, 0.1, 0.98);
+        });
+        [[-0.08, 0], [0.11, 0.02]].forEach(([ox, oz], k) => {
+          push(buckets.ext_wm, bx + ox, by + 0.27, bz + oz, -0.15, k * 2.1, 0.2, 1.0);
+        });
+      });
+
+      for (let i = 0; i < 20; i++) {
+        const rx = (hash2(i, 3) - 0.5) * 0.44;
+        const rz = (hash2(3, i) - 0.5) * 0.32;
+        const ry = 0.68 + Math.floor(i / 7) * 0.045;
+        push(buckets.ext_bn, -0.84 + rx, ry, 1.35 + rz, 0.35, hash2(i, 9) * 6.28, 0.2, 1.05);
+      }
+
+      // 正门右翼摊位苹果、砂糖橘、香梨、火龙果（X ∈ [+1.85, +3.85]）
+      [0.85, 1.35].forEach((bz, idx) => {
+        for (let layer = 0; layer < 4; layer++) {
+          const cols = 6 - layer, rows = 4 - Math.floor(layer * 0.7);
+          for (let c = 0; c < cols; c++) {
+            for (let r = 0; r < rows; r++) {
+              push(buckets.ext_ap, 2.15 + (c - (cols - 1) / 2) * 0.098, 0.68 + layer * 0.076, bz + (r - (rows - 1) / 2) * 0.098, 0.1, idx + c, 0, 1.02);
+            }
+          }
+        }
+      });
+
+      for (let layer = 0; layer < 4; layer++) {
+        const cols = 6 - layer, rows = 4 - Math.floor(layer * 0.7);
+        for (let c = 0; c < cols; c++) {
+          for (let r = 0; r < rows; r++) {
+            push(buckets.ext_or, 2.84 + (c - (cols - 1) / 2) * 0.092, 0.68 + layer * 0.072, 0.85 + (r - (rows - 1) / 2) * 0.092, 0, c + r, 0, 1.0);
+          }
+        }
+      }
+
+      for (let layer = 0; layer < 3; layer++) {
+        for (let c = 0; c < 5 - layer; c++) {
+          for (let r = 0; r < 3; r++) {
+            push(buckets.ext_pr, 3.52 + (c - 2) * 0.095, 0.68 + layer * 0.078, 0.85 + (r - 1) * 0.1, 0, c * 0.8, 0, 1.05);
+            push(buckets.ext_dr, 3.52 + (c - 2) * 0.105, 0.68 + layer * 0.085, 1.35 + (r - 1) * 0.11, 0.2, r * 1.2, 0.1, 1.0);
+          }
+        }
+      }
+
+      // 转角外围西瓜摊（不挡 2.60m 侧门通道）
+      [[-2.75, 0.64, -0.55], [-2.75, 0.64, -1.05]].forEach(([bx, by, bz], idx) => {
+        [[-0.14, -0.1], [0.14, -0.1], [-0.14, 0.1], [0.14, 0.1]].forEach(([ox, oz], k) => {
+          push(buckets.ext_wm, bx + ox, by + 0.06, bz + oz, 0.15, k * 1.4 + idx, 0.1, 0.98);
+        });
+        push(buckets.ext_wm, bx, by + 0.27, bz, 0.1, idx * 2, 0.1, 1.02);
+      });
+
+      // 店内右侧靠前榴莲展示台（X ∈ [+2.25, +3.35], Z ∈ [-0.65, -1.85]）
+      for (let col = 0; col < 2; col++) {
+        for (let row = 0; row < 5; row++) {
+          push(buckets.int_du, 2.52 + col * 0.56, 1.12, -0.78 - row * 0.24, 0.05 * (col ? -1 : 1), row * 1.1, 0.04, 0.98);
+        }
+      }
+
+      // 店内中央精品西瓜岛台（偏右中岛位置，保持中央通路 X ∈ [+0.45, +1.95] 直达后方冷库）
+      for (let i = 0; i < 6; i++) {
+        push(buckets.int_wm, 2.25 + (i % 2) * 0.34, 0.94, -4.65 - Math.floor(i / 2) * 0.32, 0.15, i * 0.9, 0, 0.94);
+      }
+
+      const specs = [
+        { key: 'ext_wm', geo: wmGeo,     mat: wmMat,     parent: extParent, name: 'Inst_Ext_Watermelons' },
+        { key: 'ext_bn', geo: bnGeo,     mat: bnMat,     parent: extParent, name: 'Inst_Ext_Bananas' },
+        { key: 'ext_or', geo: orangeGeo, mat: orangeMat, parent: extParent, name: 'Inst_Ext_Oranges' },
+        { key: 'ext_ap', geo: appleGeo,  mat: appleMat,  parent: extParent, name: 'Inst_Ext_Apples' },
+        { key: 'ext_pr', geo: pearGeo,   mat: pearMat,   parent: extParent, name: 'Inst_Ext_Pears' },
+        { key: 'ext_dr', geo: dragonGeo, mat: dragonMat, parent: extParent, name: 'Inst_Ext_DragonFruits' },
+        { key: 'int_wm', geo: wmGeo,     mat: wmMat,     parent: intParent, name: 'Inst_Int_Watermelons' },
+        { key: 'int_du', geo: durianGeo, mat: durianMat, parent: intParent, name: 'Inst_Int_Durians' }
+      ];
+
+      specs.forEach(({ key, geo, mat, parent, name }) => {
+        const list = buckets[key];
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(geo, mat, list.length);
+        im.name = name;
+        im.castShadow = true;
+        im.receiveShadow = true;
+        list.forEach((m4, idx) => im.setMatrixAt(idx, m4));
+        im.instanceMatrix.needsUpdate = true;
+        parent.add(im);
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 7. 构建五大场景分组
+     * ============================================================================
+     */
+    function buildSceneModels() {
+      const wallTileMat = createWhiteTilePBR(5, 5);
+      const darkMarbleMat = createDarkMarblePBR();
+      const asphaltMat = createAsphaltPBR(10, 8);
+      const sidewalkMat = createConcreteFloorPBR(8, 6, false);
+      const interiorFloorMat = createConcreteFloorPBR(6, 6, true);
+      const woodCounterMat = createWoodCounterPBR();
+
+      const crateBlueMat = createCratePBR('#1D4ED8', 'Mat_Crate_Blue');
+      const crateRedMat = createCratePBR('#B91C1C', 'Mat_Crate_Red');
+      const crateYellowMat = createCratePBR('#CA8A04', 'Mat_Crate_Yellow');
+      const crateGreenMat = createCratePBR('#15803D', 'Mat_Crate_Green');
+
+      const redStripeMat = new THREE.MeshStandardMaterial({ name: 'Mat_Wall_RedStripe', color: 0xA83240, roughness: 0.62 });
+      const steelMat = new THREE.MeshStandardMaterial({ name: 'Mat_Stainless_Steel', color: 0xCBD5E1, metalness: 0.78, roughness: 0.28 });
+      const glassMat = new THREE.MeshStandardMaterial({ name: 'Mat_Window_Glass', color: 0x1E3A3A, metalness: 0.2, roughness: 0.1, transparent: true, opacity: 0.78 });
+      const concreteMat = new THREE.MeshStandardMaterial({ name: 'Mat_Fence_Wall', color: 0xA3A9B3, roughness: 0.88 });
+      const acMat = new THREE.MeshStandardMaterial({ name: 'Mat_AC_Unit', color: 0xE2E8F0, roughness: 0.45 });
+
+      // 1. L型楼体与后方冷藏室结构
+      const buildingGroup = new THREE.Group();
+      buildingGroup.name = 'Building_Main';
+      scene.add(buildingGroup);
+      sceneGroups['Building_Main'] = buildingGroup;
+
+      // 二三楼主体（X ∈ [-2.0, +4.2], Y ∈ [3.4, 9.8], Z ∈ [0, -6.2]）
+      const upperFloor = new THREE.Mesh(new THREE.BoxGeometry(6.20, 6.4, 6.20), wallTileMat);
+      upperFloor.position.set(1.10, 6.6, -3.10);
+      upperFloor.castShadow = true; upperFloor.receiveShadow = true;
+      buildingGroup.add(upperFloor);
+
+      // 后墙 Z = -6.04（中间留出 X ∈ [+0.55, +1.95], Y ∈ [0, 2.38] 无门冷库门洞）
+      const backWallLeft = new THREE.Mesh(new THREE.BoxGeometry(2.55, 3.4, 0.32), wallTileMat);
+      backWallLeft.position.set(-0.725, 1.7, -6.04); backWallLeft.receiveShadow = true;
+      const backWallRight = new THREE.Mesh(new THREE.BoxGeometry(2.25, 3.4, 0.32), wallTileMat);
+      backWallRight.position.set(3.075, 1.7, -6.04); backWallRight.receiveShadow = true;
+      const backWallHeader = new THREE.Mesh(new THREE.BoxGeometry(1.40, 1.02, 0.32), wallTileMat);
+      backWallHeader.position.set(1.25, 2.89, -6.04);
+      buildingGroup.add(backWallLeft, backWallRight, backWallHeader);
+
+      // 右侧分隔墙 X = +4.10
+      const rightDivWall = new THREE.Mesh(new THREE.BoxGeometry(0.20, 3.4, 6.20), wallTileMat);
+      rightDivWall.position.set(4.10, 1.7, -3.10); rightDivWall.receiveShadow = true;
+
+      // 左侧外墙 X = -2.00（前角柱 Z ∈ [0, -1.50] + 畅通侧门 Z ∈ [-1.50, -4.10] + 后墙墩 Z ∈ [-4.10, -6.20]）
+      const frontLeftPier = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.4, 1.50), wallTileMat);
+      frontLeftPier.position.set(-2.00, 1.7, -0.75); frontLeftPier.castShadow = true;
+      const rearLeftPier = new THREE.Mesh(new THREE.BoxGeometry(0.42, 3.4, 2.10), wallTileMat);
+      rearLeftPier.position.set(-2.00, 1.7, -5.15); rearLeftPier.castShadow = true;
+      buildingGroup.add(rightDivWall, frontLeftPier, rearLeftPier);
+
+      // 二楼红色水平腰线 & 防盗网窗（底部 Y > 4.2 完全避开招牌顶边 Y=4.05）
+      const frontRedStripe = new THREE.Mesh(new THREE.BoxGeometry(6.26, 0.28, 0.06), redStripeMat);
+      frontRedStripe.position.set(1.10, 6.75, 0.02);
+      const sideRedStripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 6.26), redStripeMat);
+      sideRedStripe.position.set(-2.02, 6.75, -3.10);
+      buildingGroup.add(frontRedStripe, sideRedStripe);
+
+      const win2F = createSecurityWindow(2.4, 1.55, 0.28, steelMat, glassMat);
+      win2F.position.set(1.10, 5.60, 0.02);
+      const win3F = createSecurityWindow(2.4, 1.55, 0.28, steelMat, glassMat);
+      win3F.position.set(1.10, 8.20, 0.02);
+      const sideWin2A = createSecurityWindow(1.55, 1.50, 0.26, steelMat, glassMat);
+      sideWin2A.rotation.y = -Math.PI / 2; sideWin2A.position.set(-2.02, 5.60, -1.8);
+      const sideWin2B = createSecurityWindow(1.55, 1.50, 0.26, steelMat, glassMat);
+      sideWin2B.rotation.y = -Math.PI / 2; sideWin2B.position.set(-2.02, 5.60, -4.5);
+      buildingGroup.add(win2F, win3F, sideWin2A, sideWin2B);
+
+      const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 0.34), acMat);
+      acBox.position.set(3.55, 5.25, 0.2); acBox.castShadow = true;
+      const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 14), new THREE.MeshStandardMaterial({ name: 'Mat_AC_Grill', color: 0x1E293B }));
+      acFan.rotation.x = Math.PI / 2; acFan.position.set(3.40, 5.25, 0.37);
+      const pvcPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 9.4, 8), acMat);
+      pvcPipe.position.set(4.18, 4.7, 0.06);
+      buildingGroup.add(acBox, acFan, pvcPipe);
+
+      // 右侧（X > +4.2）深色大理石隔壁商铺
+      const neighborBase = new THREE.Mesh(new THREE.BoxGeometry(4.5, 3.4, 6.2), darkMarbleMat);
+      neighborBase.position.set(6.45, 1.7, -3.10);
+      const neighborUpper = new THREE.Mesh(new THREE.BoxGeometry(4.5, 6.4, 6.2), wallTileMat);
+      neighborUpper.position.set(6.45, 6.6, -3.10);
+      const neighborDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.25, 0.1), new THREE.MeshStandardMaterial({ name: 'Mat_Pink_DoorFrame', color: 0xE879F9, roughness: 0.45 }));
+      neighborDoorFrame.position.set(6.25, 1.125, 0.02);
+      const neighborDoorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.08, 0.12), glassMat);
+      neighborDoorGlass.position.set(6.25, 1.12, 0.02);
+      buildingGroup.add(neighborBase, neighborUpper, neighborDoorFrame, neighborDoorGlass);
+
+      // 2. 外挂不穿模 L 型双招牌 + 正侧双遮阳棚 + 街角绿四角折叠棚
+      const signAwningGroup = new THREE.Group();
+      signAwningGroup.name = 'Sign_And_Awning';
+      scene.add(signAwningGroup);
+      sceneGroups['Sign_And_Awning'] = signAwningGroup;
+
+      const signFrameMat = new THREE.MeshStandardMaterial({ name: 'Mat_Sign_Frame', color: 0x68B828, roughness: 0.38 });
+      const frontTex = createSignboardTexture(false);
+      const sideTex = createSignboardTexture(true);
+
+      frontSignMat = new THREE.MeshStandardMaterial({
+        name: 'Mat_Sign_FrontFace',
+        map: frontTex,
+        emissive: new THREE.Color(0x68B828),
+        emissiveMap: frontTex,
+        emissiveIntensity: 0.12,
+        roughness: 0.35
+      });
+      sideSignMat = new THREE.MeshStandardMaterial({
+        name: 'Mat_Sign_SideFace',
+        map: sideTex,
+        emissive: new THREE.Color(0x68B828),
+        emissiveMap: sideTex,
+        emissiveIntensity: 0.12,
+        roughness: 0.35
+      });
+
+      // 正面招牌（Z = 0.05 ~ 0.25）与左侧招牌（X = -2.25 ~ -2.05），Y = 2.85 ~ 4.05，绝不卡墙
+      const frontSignMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(6.35, 1.20, 0.20),
+        [signFrameMat, signFrameMat, signFrameMat, signFrameMat, frontSignMat, signFrameMat]
+      );
+      frontSignMesh.position.set(1.025, 3.45, 0.15);
+      frontSignMesh.castShadow = true;
+
+      const sideSignMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.20, 1.20, 6.25),
+        [signFrameMat, sideSignMat, signFrameMat, signFrameMat, signFrameMat, signFrameMat]
+      );
+      sideSignMesh.position.set(-2.15, 3.45, -2.875);
+      sideSignMesh.castShadow = true;
+
+      // 招牌钢结构挂耳
+      [-1.5, 1.1, 3.6].forEach((bx) => {
+        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.10, 0.05), steelMat);
+        brk.position.set(bx, 3.45, 0.025);
+        signAwningGroup.add(brk);
+      });
+      [-0.5, -2.8, -5.2].forEach((bz) => {
+        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.10, 0.06), steelMat);
+        brk.position.set(-2.025, 3.45, bz);
+        signAwningGroup.add(brk);
+      });
+      signAwningGroup.add(frontSignMesh, sideSignMesh);
+
+      // 正门 & 侧门双往前/往外伸展伸缩遮阳棚
+      const awningMat = createAwningPBR('#2C4C69', '#CBD5E1', 'Mat_Awning_Striped');
+      const frontAwning = createRetractableAwning(5.85, 2.15, 0.62, awningMat, steelMat);
+      frontAwning.position.set(1.10, 2.82, 0.02);
+
+      const sideAwning = createRetractableAwning(5.15, 1.90, 0.58, awningMat, steelMat);
+      sideAwning.rotation.y = -Math.PI / 2;
+      sideAwning.position.set(-2.02, 2.82, -2.85);
+      signAwningGroup.add(frontAwning, sideAwning);
+
+      // 街角前左侧绿色四角折叠棚
+      const canopyMat = createAwningPBR('#224B30', '#2B5B3B', 'Mat_Canopy_Green');
+      const canopyGroup = new THREE.Group();
+      canopyGroup.position.set(-3.55, 0, 1.05);
+      [[-1.30, -1.30], [1.30, -1.30], [-1.30, 1.30], [1.30, 1.30]].forEach(([px, pz]) => {
+        const pole = new THREE.Mesh(new THREE.BoxGeometry(0.048, 2.24, 0.048), steelMat);
+        pole.position.set(px, 1.12, pz); pole.castShadow = true;
+        canopyGroup.add(pole);
+      });
+      const pyramidRoof = new THREE.Mesh(new THREE.ConeGeometry(1.92, 0.78, 4), canopyMat);
+      pyramidRoof.rotation.y = Math.PI / 4; pyramidRoof.position.set(0, 2.62, 0); pyramidRoof.castShadow = true;
+      canopyGroup.add(pyramidRoof);
+
+      const skirtF = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.24, 0.025), canopyMat);
+      skirtF.position.set(0, 2.13, 1.31);
+      const skirtB = skirtF.clone(); skirtB.position.z = -1.31;
+      const skirtL = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.24, 2.66), canopyMat);
+      skirtL.position.set(-1.31, 2.13, 0);
+      const skirtR = skirtL.clone(); skirtR.position.x = 1.31;
+      canopyGroup.add(skirtF, skirtB, skirtL, skirtR);
+      signAwningGroup.add(canopyGroup);
+
+      // 3. 正门左右两翼果摊 + 入口贴墙欢迎海报 + 侧门外置双饮料冷柜
+      const stallsGroup = new THREE.Group();
+      stallsGroup.name = 'Exterior_Stalls';
+      scene.add(stallsGroup);
+      sceneGroups['Exterior_Stalls'] = stallsGroup;
+
+      const welcomeBannerMat = new THREE.MeshStandardMaterial({ name: 'Mat_Banner_Welcome', map: createWelcomeBannerTexture(), roughness: 0.65 });
+      const frontPillarPoster = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.52, 0.62), welcomeBannerMat);
+      frontPillarPoster.position.set(-1.78, 1.48, -0.55);
+      stallsGroup.add(frontPillarPoster);
+
+      function addCrate(x, y, z, mat, tagTitle, tagPrice, rotY = 0) {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.32, 0.45), mat);
+        crate.position.set(x, y, z); crate.rotation.y = rotY;
+        crate.castShadow = true; crate.receiveShadow = true;
+        stallsGroup.add(crate);
+
+        if (tagTitle) {
+          const tagMat = new THREE.MeshStandardMaterial({ name: 'Mat_Tag_' + tagTitle, map: createPriceTagTexture(tagTitle, tagPrice), roughness: 0.85 });
+          const tag = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.015), tagMat);
+          tag.position.set(x, y + 0.38, z + 0.16);
+          tag.rotation.set(-0.18, rotY, 0);
+          stallsGroup.add(tag);
+        }
+      }
+
+      // 左翼摊位（西瓜、香蕉与电子秤）
+      addCrate(-1.48, 0.16, 0.85, crateYellowMat);
+      addCrate(-1.48, 0.48, 0.85, crateBlueMat, '麒麟西瓜', '2.8/斤');
+      addCrate(-0.84, 0.16, 0.85, crateRedMat);
+      addCrate(-0.84, 0.48, 0.85, crateBlueMat);
+      addCrate(-1.48, 0.16, 1.35, crateRedMat);
+      addCrate(-1.48, 0.48, 1.35, crateBlueMat);
+      addCrate(-0.84, 0.16, 1.35, crateYellowMat);
+      addCrate(-0.84, 0.48, 1.35, crateRedMat, '进口香蕉', '3.5/斤');
+
+      const scaleBase = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.10, 0.32), new THREE.MeshStandardMaterial({ name: 'Mat_Scale_Body', color: 0xE2E8F0, roughness: 0.4 }));
+      scaleBase.position.set(-0.84, 0.69, 0.85);
+      const scalePan = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.26), steelMat);
+      scalePan.position.set(-0.84, 0.76, 0.83);
+      stallsGroup.add(scaleBase, scalePan);
+
+      // 右翼摊位（苹果、砂糖橘、香梨、火龙果与价格牌）
+      addCrate(2.15, 0.16, 0.85, crateRedMat);
+      addCrate(2.15, 0.48, 0.85, crateRedMat, '红富士', '5.5/斤');
+      addCrate(2.15, 0.16, 1.35, crateYellowMat);
+      addCrate(2.15, 0.48, 1.35, crateRedMat);
+      addCrate(2.84, 0.16, 0.85, crateBlueMat);
+      addCrate(2.84, 0.48, 0.85, crateYellowMat, '砂糖橘', '4.8/斤');
+      addCrate(2.84, 0.16, 1.35, crateRedMat);
+      addCrate(2.84, 0.48, 1.35, crateRedMat);
+      addCrate(3.52, 0.16, 0.85, crateGreenMat);
+      addCrate(3.52, 0.48, 0.85, crateGreenMat, '库尔勒香梨', '4.5/斤');
+      addCrate(3.52, 0.16, 1.35, crateRedMat);
+      addCrate(3.52, 0.48, 1.35, crateYellowMat, '红心火龙果', '6.8/斤');
+
+      // 转角果摊
+      addCrate(-2.75, 0.16, -0.55, crateYellowMat, null, null, Math.PI / 2);
+      addCrate(-2.75, 0.48, -0.55, crateBlueMat, '甜王西瓜', '2.5/斤', Math.PI / 2);
+      addCrate(-2.75, 0.16, -1.05, crateRedMat, null, null, Math.PI / 2);
+      addCrate(-2.75, 0.48, -1.05, crateBlueMat, null, null, Math.PI / 2);
+
+      // 侧门外面两台透明玻璃门立式饮料冷柜（X = -2.38, Z ∈ [-4.35, -6.10]，处于左侧遮阳棚下）
+      const extCoolerSingle = createBeverageCooler(0.68, 2.06, 0.58, false);
+      extCoolerSingle.rotation.y = -Math.PI / 2;
+      extCoolerSingle.position.set(-2.38, 0.0, -4.68);
+
+      const extCoolerDouble = createBeverageCooler(0.96, 2.06, 0.62, true);
+      extCoolerDouble.rotation.y = -Math.PI / 2;
+      extCoolerDouble.position.set(-2.40, 0.0, -5.60);
+      stallsGroup.add(extCoolerSingle, extCoolerDouble);
+
+      // 街角折叠棚下红色礼盒堆
+      const giftBoxMat = new THREE.MeshStandardMaterial({ name: 'Mat_GiftBox_Red', color: 0x991B1B, roughness: 0.52 });
+      for (let stack = 0; stack < 3; stack++) {
+        for (let l = 0; l < 4 - stack; l++) {
+          const box = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.28, 0.40), giftBoxMat);
+          box.position.set(-2.95 - stack * 0.56, 0.14 + l * 0.29, 1.25);
+          box.castShadow = true;
+          stallsGroup.add(box);
+        }
+      }
+
+      // 4. 店内设施（镜像 L 形收银台 + 后墙烟草柜 + 右侧水果风幕冷柜 + 无门步入式冷库）
+      const interiorGroup = new THREE.Group();
+      interiorGroup.name = 'Shop_Interior';
+      scene.add(interiorGroup);
+      sceneGroups['Shop_Interior'] = interiorGroup;
+
+      const shopFloor = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.06, 6.0), interiorFloorMat);
+      shopFloor.position.set(1.10, 0.03, -3.0); shopFloor.receiveShadow = true;
+      const shopCeiling = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.12, 6.0), new THREE.MeshStandardMaterial({ name: 'Mat_Interior_Ceiling', color: 0xF1F5F9, roughness: 0.85 }));
+      shopCeiling.position.set(1.10, 3.34, -3.0);
+      interiorGroup.add(shopFloor, shopCeiling);
+
+      buildLShapedCashierSinkAndTobacco(interiorGroup, woodCounterMat, steelMat);
+
+      // 右侧内墙（X = +3.55, Z ∈ [-2.05, -4.15]）开放式多层水果风幕保鲜展示柜
+      const fruitChillerA = createFruitDisplayChiller(1.02, 1.98, 0.78);
+      fruitChillerA.rotation.y = -Math.PI / 2;
+      fruitChillerA.position.set(3.55, 0.06, -2.58);
+
+      const fruitChillerB = createFruitDisplayChiller(1.02, 1.98, 0.78);
+      fruitChillerB.rotation.y = -Math.PI / 2;
+      fruitChillerB.position.set(3.55, 0.06, -3.62);
+      interiorGroup.add(fruitChillerA, fruitChillerB);
+
+      // 右侧靠前绿格子布榴莲展示台 + 黄色托圈 + 红色塑料凳 + 墙挂电视
+      const durianCounter = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.92, 1.32), new THREE.MeshStandardMaterial({ name: 'Mat_Durian_Cloth', map: createGreenPlaidTexture(), roughness: 0.82 }));
+      durianCounter.position.set(2.80, 0.46, -1.25); durianCounter.castShadow = true;
+      interiorGroup.add(durianCounter);
+
+      const ringMat = new THREE.MeshStandardMaterial({ name: 'Mat_Durian_Ring', color: 0xFACC15, roughness: 0.55 });
+      for (let col = 0; col < 2; col++) {
+        for (let row = 0; row < 5; row++) {
+          const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.06, 10), ringMat);
+          ring.position.set(2.52 + col * 0.56, 0.95, -0.78 - row * 0.24);
+          interiorGroup.add(ring);
+        }
+      }
+
+      const redStool = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.32), crateRedMat);
+      redStool.position.set(2.05, 0.22, -1.55); redStool.castShadow = true;
+      const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.58, 0.96), new THREE.MeshStandardMaterial({ name: 'Mat_TV_Frame', color: 0x0F172A }));
+      tvFrame.position.set(3.95, 2.52, -1.45);
+      const tvScreen = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.50, 0.88), new THREE.MeshStandardMaterial({ name: 'Mat_TV_Screen', color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.35 }));
+      tvScreen.position.set(3.90, 2.52, -1.45);
+      interiorGroup.add(redStool, tvFrame, tvScreen);
+
+      // 中岛精品西瓜台（保持中央通路 X ∈ [+0.55, +1.95] 直通后方冷库）
+      const islandTable = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.80, 1.15), new THREE.MeshStandardMaterial({ name: 'Mat_Island_Table', map: createGreenPlaidTexture(), roughness: 0.82 }));
+      islandTable.position.set(2.42, 0.40, -4.95); islandTable.castShadow = true;
+      interiorGroup.add(islandTable);
+
+      buildWalkInColdRoom(interiorGroup, steelMat, crateBlueMat, crateRedMat, crateYellowMat, crateGreenMat);
+
+      // 店内中央暖黄吊灯
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.58, 6), new THREE.MeshStandardMaterial({ name: 'Mat_Cord', color: 0x111827 }));
+      cord.position.set(1.15, 3.02, -2.6);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), new THREE.MeshStandardMaterial({ name: 'Mat_Bulb', color: 0xFEF9C3, emissive: 0xFDE047, emissiveIntensity: 0.9 }));
+      bulb.position.set(1.15, 2.70, -2.6);
+      interiorGroup.add(cord, bulb);
+
+      populateFruits(stallsGroup, interiorGroup);
+
+      // 5. 左侧停车小路、红框宣传栏围墙、墙根高光积水带、停车场立牌道闸与白色SUV
+      const streetGroup = new THREE.Group();
+      streetGroup.name = 'Street_Environment';
+      scene.add(streetGroup);
+      sceneGroups['Street_Environment'] = streetGroup;
+
+      const shopSidewalk = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.14, 10.6), sidewalkMat);
+      shopSidewalk.position.set(3.2, -0.07, -2.0); shopSidewalk.receiveShadow = true;
+      streetGroup.add(shopSidewalk);
+
+      const alleyRoad = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 22.0), asphaltMat);
+      alleyRoad.rotation.x = -Math.PI / 2; alleyRoad.position.set(-5.6, -0.138, -7.8); alleyRoad.receiveShadow = true;
+      streetGroup.add(alleyRoad);
+
+      // 墙根高光积水带（使用低粗糙度高金属反射物理材质，轻量稳定无黑屏风险）
+      const puddleMat = new THREE.MeshStandardMaterial({
+        name: 'Mat_Alley_Puddle',
+        color: 0x334155,
+        roughness: 0.06,
+        metalness: 0.85
+      });
+      const puddleStrip = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 11.2), puddleMat);
+      puddleStrip.rotation.x = -Math.PI / 2;
+      puddleStrip.position.set(-7.62, -0.133, -3.4);
+      streetGroup.add(puddleStrip);
+
+      const weedMat = new THREE.MeshStandardMaterial({ name: 'Mat_Wall_Weeds', color: 0x284E26, roughness: 0.92 });
+      [[-8.05, 0.12, -2.2, 0.45], [-8.05, 0.18, -2.8, 0.65], [-8.05, 0.1, -0.6, 0.32]].forEach(([wx, wy, wz, wr]) => {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(wr, 1), weedMat);
+        bush.scale.set(0.6, 0.72, 1.35); bush.position.set(wx, wy, wz);
+        streetGroup.add(bush);
+      });
+
+      const fenceWall = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.38, 12.8), concreteMat);
+      fenceWall.position.set(-8.35, 1.19, -5.1); fenceWall.castShadow = true;
+      const propagandaMat = new THREE.MeshStandardMaterial({ name: 'Mat_Propaganda_Banner', map: createPropagandaWallTexture(), roughness: 0.78 });
+      const propagandaBoard = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.12, 11.5), propagandaMat);
+      propagandaBoard.position.set(-8.15, 1.06, -4.8);
+      streetGroup.add(fenceWall, propagandaBoard);
+
+      const gatePillar = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.88, 0.84), wallTileMat);
+      gatePillar.position.set(-8.35, 1.44, 1.5); gatePillar.castShadow = true;
+      const pillarCap = new THREE.Mesh(new THREE.ConeGeometry(0.64, 0.36, 4), new THREE.MeshStandardMaterial({ name: 'Mat_Pillar_Cap', color: 0x4B5563, roughness: 0.88 }));
+      pillarCap.rotation.y = Math.PI / 4; pillarCap.position.set(-8.35, 3.06, 1.5);
+      streetGroup.add(gatePillar, pillarCap);
+
+      const parkingSign = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.15, 0.08), new THREE.MeshStandardMaterial({ name: 'Mat_Parking_Sign', map: createParkingSignTexture(), roughness: 0.45 }));
+      parkingSign.position.set(-7.95, 1.55, -10.8);
+      const gateBox = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.05, 0.34), acMat);
+      gateBox.position.set(-7.55, 0.525, -10.8);
+      const gateArm = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.07, 0.04), new THREE.MeshStandardMaterial({ name: 'Mat_Gate_Arm', color: 0xFACC15, roughness: 0.4 }));
+      gateArm.position.set(-6.2, 0.92, -10.8);
+      streetGroup.add(parkingSign, gateBox, gateArm);
+
+      const whiteSUV = createParkedWhiteSUV();
+      whiteSUV.rotation.y = Math.PI * 0.52;
+      whiteSUV.position.set(-5.3, -0.13, -13.4);
+      streetGroup.add(whiteSUV);
+
+      // 主干道、标线、减速带、垃圾桶与路灯杆
+      const mainRoad = new THREE.Mesh(new THREE.PlaneGeometry(36, 16), asphaltMat);
+      mainRoad.rotation.x = -Math.PI / 2; mainRoad.position.set(1.0, -0.14, 11.2); mainRoad.receiveShadow = true;
+      streetGroup.add(mainRoad);
+
+      const whiteLineMat = new THREE.MeshStandardMaterial({ name: 'Mat_Road_WhiteLine', color: 0xE2E8F0, roughness: 0.65 });
+      const roadEdgeLine = new THREE.Mesh(new THREE.PlaneGeometry(36, 0.16), whiteLineMat);
+      roadEdgeLine.rotation.x = -Math.PI / 2; roadEdgeLine.position.set(1.0, -0.132, 3.35);
+      const arrowStem = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 1.35), whiteLineMat);
+      arrowStem.rotation.x = -Math.PI / 2; arrowStem.position.set(-4.8, -0.13, 1.8);
+      const arrowHead = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.24), whiteLineMat);
+      arrowHead.rotation.x = -Math.PI / 2; arrowHead.position.set(-5.18, -0.13, 1.25);
+      streetGroup.add(roadEdgeLine, arrowStem, arrowHead);
+
+      const yellowLineMat = new THREE.MeshStandardMaterial({ name: 'Mat_Road_YellowLine', color: 0xEAB308, roughness: 0.65 });
+      for (let i = -14; i <= 16; i += 3.6) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.14), yellowLineMat);
+        dash.rotation.x = -Math.PI / 2; dash.position.set(i, -0.132, 9.4);
+        streetGroup.add(dash);
+      }
+
+      const speedBump = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.06, 0.36), new THREE.MeshStandardMaterial({ name: 'Mat_SpeedBump', color: 0x18181B, roughness: 0.85 }));
+      speedBump.position.set(-5.0, -0.11, 5.2);
+      const binMat = new THREE.MeshStandardMaterial({ name: 'Mat_TrashBin', color: 0x1E293B, roughness: 0.58 });
+      const trashBin = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.98, 0.68), binMat);
+      trashBin.position.set(-2.55, 0.49, 2.35); trashBin.castShadow = true;
+      const binLid = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.72), binMat);
+      binLid.position.set(-2.55, 1.01, 2.35);
+      const poleBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.85, 10), new THREE.MeshStandardMaterial({ name: 'Mat_Pole_Blue', color: 0x1D4ED8, roughness: 0.45 }));
+      poleBase.position.set(-2.95, 0.925, 1.65);
+      const poleTop = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.8, 10), acMat);
+      poleTop.position.set(-2.95, 4.25, 1.65);
+      const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.45), acMat);
+      lampArm.position.set(-2.95, 6.55, 2.28); lampArm.rotation.x = -0.25;
+      streetGroup.add(speedBump, trashBin, binLid, poleBase, poleTop, lampArm);
+    }
+
+    /**
+     * ============================================================================
+     * 8. 昼夜光照模式切换
+     * ============================================================================
+     */
+    function setLightingMode(mode) {
+      const isNight = mode === 'night';
+      scene.environmentIntensity = isNight ? 0.25 : 0.75;
+
+      if (isNight) {
+        scene.background = new THREE.Color(0x070B14);
+        scene.fog = new THREE.FogExp2(0x070B14, 0.015);
+        renderer.toneMappingExposure = 1.15;
+        hemiLight.intensity = 0.25;
+        sunLight.intensity = 0.22;
+        sunLight.color.setHex(0x60A5FA);
+        frontSignMat.emissiveIntensity = 1.25;
+        sideSignMat.emissiveIntensity = 1.25;
+        bulbLight.intensity = 2.6;
+        coolerLight.intensity = 1.8;
+        tobaccoLight.intensity = 1.6;
+        coldRoomLight.intensity = 1.8;
+        signLight.intensity = 2.2;
+      } else {
+        scene.background = new THREE.Color(0xC2CBD6);
+        scene.fog = new THREE.FogExp2(0xC2CBD6, 0.009);
+        renderer.toneMappingExposure = 1.04;
+        hemiLight.intensity = 0.85;
+        sunLight.intensity = 1.15;
+        sunLight.color.setHex(0xFFFDF8);
+        frontSignMat.emissiveIntensity = 0.10;
+        sideSignMat.emissiveIntensity = 0.10;
+        bulbLight.intensity = 1.1;
+        coolerLight.intensity = 0.9;
+        tobaccoLight.intensity = 0.9;
+        coldRoomLight.intensity = 1.1;
+        signLight.intensity = 0;
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 9. OBJ & MTL 导出器（支持 InstancedMesh 与普通 Mesh）
+     * ============================================================================
+     */
+    function exportSceneToOBJ() {
+      try {
+        scene.updateMatrixWorld(true);
+        let objOutput = '# Yunyun Fruit Shop 3D Model Export\nmtllib yunyun_fruit_shop.mtl\n\n';
+        let vOff = 1, vtOff = 1, vnOff = 1;
+        const vA = new THREE.Vector3(), nA = new THREE.Vector3();
+        const normMat = new THREE.Matrix3();
+        const instMat4 = new THREE.Matrix4(), worldMat4 = new THREE.Matrix4();
+
+        const appendGeo = (geom, matrix, matName) => {
+          objOutput += `usemtl ${matName}\n`;
+          const pos = geom.attributes.position;
+          const norm = geom.attributes.normal;
+          const uv = geom.attributes.uv;
+          const idx = geom.index;
+          normMat.getNormalMatrix(matrix);
+
+          for (let i = 0; i < pos.count; i++) {
+            vA.fromBufferAttribute(pos, i).applyMatrix4(matrix);
+            objOutput += `v ${vA.x.toFixed(4)} ${vA.y.toFixed(4)} ${vA.z.toFixed(4)}\n`;
+          }
+          if (uv) {
+            for (let i = 0; i < uv.count; i++) objOutput += `vt ${uv.getX(i).toFixed(4)} ${uv.getY(i).toFixed(4)}\n`;
+          }
+          if (norm) {
+            for (let i = 0; i < norm.count; i++) {
+              nA.fromBufferAttribute(norm, i).applyMatrix3(normMat).normalize();
+              objOutput += `vn ${nA.x.toFixed(4)} ${nA.y.toFixed(4)} ${nA.z.toFixed(4)}\n`;
+            }
+          }
+          const tris = idx ? idx.count / 3 : pos.count / 3;
+          for (let t = 0; t < tris; t++) {
+            const i0 = idx ? idx.getX(t * 3) : t * 3;
+            const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+            const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+            const f = (k) => (uv && norm) ? `${vOff + k}/${vtOff + k}/${vnOff + k}` : `${vOff + k}`;
+            objOutput += `f ${f(i0)} ${f(i1)} ${f(i2)}\n`;
+          }
+          vOff += pos.count;
+          if (uv) vtOff += uv.count;
+          if (norm) vnOff += norm.count;
+        };
+
+        Object.keys(sceneGroups).forEach((groupName) => {
+          const root = sceneGroups[groupName];
+          if (!root || !root.visible) return;
+          objOutput += `g ${groupName}\n`;
+          root.traverse((c) => {
+            if (!c.visible) return;
+            if (c.isInstancedMesh) {
+              const mName = c.material?.name || 'Mat_Instanced';
+              for (let i = 0; i < c.count; i++) {
+                c.getMatrixAt(i, instMat4);
+                worldMat4.multiplyMatrices(c.matrixWorld, instMat4);
+                appendGeo(c.geometry, worldMat4, mName);
+              }
+            } else if (c.isMesh && c.geometry?.attributes?.position) {
+              const m = Array.isArray(c.material) ? c.material[0] : c.material;
+              appendGeo(c.geometry, c.matrixWorld, m?.name || 'Mat_Default');
+            }
+          });
+          objOutput += '\n';
+        });
+
+        const blob = new Blob([objOutput], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'yunyun_fruit_shop.obj';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('已成功导出 yunyun_fruit_shop.obj 模型文件！');
+      } catch (e) {
+        showToast('导出 OBJ 失败：' + e.message);
+      }
+    }
+
+    function exportSceneToMTL() {
+      try {
+        const mats = new Map();
+        scene.traverse((c) => {
+          if (!c.isMesh) return;
+          (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => {
+            if (m?.name && !mats.has(m.name)) mats.set(m.name, m);
+          });
+        });
+        let mtl = '# Yunyun Fruit Shop Material Library\n\n';
+        mats.forEach((m, name) => {
+          const col = m.color || new THREE.Color(0xCCCCCC);
+          mtl += `newmtl ${name}\nKd ${col.r.toFixed(3)} ${col.g.toFixed(3)} ${col.b.toFixed(3)}\nKa 0.150 0.150 0.150\nKs 0.150 0.150 0.150\nNs 36.0\n\n`;
+        });
+        const blob = new Blob([mtl], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'yunyun_fruit_shop.mtl';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('已成功导出 yunyun_fruit_shop.mtl 材质文件！');
+      } catch (e) {
+        showToast('导出 MTL 失败：' + e.message);
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 10. 主程序初始化与渲染循环（包裹完整 try-catch 错误捕获）
+     * ============================================================================
+     */
+    function init() {
+      try {
+        const container = document.getElementById('canvas-container');
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(44, w / h, 0.1, 160);
+        camera.position.set(...cameraPresets.corner.pos);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.04;
+        container.appendChild(renderer.domElement);
+
+        // 轻量级 RoomEnvironment 室内外物理环境贴图（零外部 HDR 依赖，确保金属与积水高光真实）
+        pmremGenerator = new THREE.PMREMGenerator(renderer);
+        envRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+        scene.environment = envRT.texture;
+        scene.environmentIntensity = 0.75;
+
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(...cameraPresets.corner.target);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.minDistance = 0.85;
+        controls.maxDistance = 45;
+        controls.update();
+
+        hemiLight = new THREE.HemisphereLight(0xF8FAFC, 0x475569, 0.85);
+        hemiLight.position.set(0, 24, 0);
+        scene.add(hemiLight);
+
+        sunLight = new THREE.DirectionalLight(0xFFFDF8, 1.15);
+        sunLight.position.set(14, 26, 16);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.set(2048, 2048);
+        sunLight.shadow.camera.near = 2;
+        sunLight.shadow.camera.far = 65;
+        const d = 17;
+        sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
+        sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
+        sunLight.shadow.bias = -0.0003;
+        scene.add(sunLight);
+
+        fillLight = new THREE.DirectionalLight(0xCBD5E1, 0.4);
+        fillLight.position.set(-16, 12, -10);
+        scene.add(fillLight);
+
+        bulbLight = new THREE.PointLight(0xFDE047, 1.1, 12);
+        bulbLight.position.set(1.15, 2.55, -2.6);
+        scene.add(bulbLight);
+
+        coolerLight = new THREE.PointLight(0xE0F2FE, 0.9, 6);
+        coolerLight.position.set(3.05, 1.45, -3.10);
+        scene.add(coolerLight);
+
+        tobaccoLight = new THREE.PointLight(0xFEF3C7, 0.9, 4.5);
+        tobaccoLight.position.set(-0.75, 1.85, -5.25);
+        scene.add(tobaccoLight);
+
+        coldRoomLight = new THREE.PointLight(0xBAE6FD, 1.1, 8);
+        coldRoomLight.position.set(1.25, 2.65, -7.55);
+        scene.add(coldRoomLight);
+
+        signLight = new THREE.PointLight(0x68B828, 0, 12);
+        signLight.position.set(-2.2, 3.6, 1.2);
+        scene.add(signLight);
+
+        buildSceneModels();
+        setLightingMode('day');
+
+        document.getElementById('status-badge').textContent = '渲染就绪';
+
+        document.querySelectorAll('.cam-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.cam-btn').forEach(b => {
+              b.classList.remove('active', 'bg-lime-500', 'text-slate-950');
+              b.classList.add('bg-white/10', 'text-slate-100');
+            });
+            btn.classList.add('active', 'bg-lime-500', 'text-slate-950');
+            btn.classList.remove('bg-white/10', 'text-slate-100');
+            const p = cameraPresets[btn.dataset.cam];
+            if (p) camAnim = { targetPos: new THREE.Vector3(...p.pos), targetLook: new THREE.Vector3(...p.target) };
+          });
+        });
+
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.mode-btn').forEach(b => {
+              b.classList.remove('active', 'bg-sky-400', 'text-slate-950');
+              b.classList.add('bg-white/10', 'text-slate-100');
+            });
+            btn.classList.add('active', 'bg-sky-400', 'text-slate-950');
+            btn.classList.remove('bg-white/10', 'text-slate-100');
+            setLightingMode(btn.dataset.mode);
+          });
+        });
+
+        const sliderBump = document.getElementById('slider-bump');
+        sliderBump.addEventListener('input', () => {
+          const val = parseFloat(sliderBump.value);
+          document.getElementById('bump-val').textContent = val.toFixed(1) + 'x';
+          bumpMaterials.forEach(({ mat, baseBump }) => { mat.bumpScale = baseBump * val; });
+        });
+
+        document.querySelectorAll('.layer-toggle').forEach((chk) => {
+          chk.addEventListener('change', () => {
+            const grp = sceneGroups[chk.dataset.layer];
+            if (grp) grp.visible = chk.checked;
+          });
+        });
+
+        document.getElementById('btn-export-obj').addEventListener('click', exportSceneToOBJ);
+        document.getElementById('btn-export-mtl').addEventListener('click', exportSceneToMTL);
+
+        window.addEventListener('resize', () => {
+          const nw = container.clientWidth || window.innerWidth;
+          const nh = container.clientHeight || window.innerHeight;
+          camera.aspect = nw / nh;
+          camera.updateProjectionMatrix();
+          renderer.setSize(nw, nh);
+        });
+      } catch (err) {
+        showFatalError(err);
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (!renderer || !scene || !camera) return;
+      if (camAnim) {
+        camera.position.lerp(camAnim.targetPos, 0.08);
+        controls.target.lerp(camAnim.targetLook, 0.08);
+        if (camera.position.distanceTo(camAnim.targetPos) < 0.04) camAnim = null;
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      init();
+      animate();
+    };
+  </script>
+</body>
+</html>
